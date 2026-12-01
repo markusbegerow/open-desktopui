@@ -76,6 +76,9 @@ export interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
   files?: MessageFileRef[];
+  // Server file ids of attached pictures; the backend sends them to the model
+  // as image content (a `files` reference alone only feeds document search).
+  image_ids?: string[];
 }
 
 export interface UploadedFile {

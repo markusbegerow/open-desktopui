@@ -3574,8 +3574,9 @@ dependencies = [
 
 [[package]]
 name = "opendesktopui"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
+ "base64 0.22.1",
  "futures-util",
  "log",
  "reqwest 0.12.28",

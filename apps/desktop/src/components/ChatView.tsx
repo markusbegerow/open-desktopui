@@ -7,7 +7,7 @@ import ModelPicker from "./ModelPicker";
 import ChatThread, { DisplayMessage } from "./ChatThread";
 import Composer, { ComposerHandle } from "./Composer";
 import { getAppPrefs, getOpenWebUiConfig } from "../lib/settingsStore";
-import type { PendingAttachment } from "../lib/attachments";
+import { splitMessageFiles, type PendingAttachment } from "../lib/attachments";
 import {
   ChatMessage,
   KnowledgeBase,
@@ -312,7 +312,10 @@ export default function ChatView({
     setMessages((prev) => [...prev, { id: assistantId, role: "assistant", content: "", streaming: true }]);
     setSending(true);
 
-    const history: ChatMessage[] = historyMessages.map((m) => ({ role: m.role, content: m.content, files: m.files }));
+    const history: ChatMessage[] = historyMessages.map((m) => {
+      const { files, imageIds } = splitMessageFiles(m.files, m.attachments);
+      return { role: m.role, content: m.content, files, image_ids: imageIds.length ? imageIds : undefined };
+    });
     // The folder's system prompt goes first, then the chat's own; neither is
     // stored as a chat message.
     const systemPrompt = combinedSystemPrompt(await folderSystemPrompt(convId), settings.params.system);
@@ -450,6 +453,11 @@ export default function ChatView({
     }
     if (!text.trim() && sendAttachments.length === 0) return false;
     setError(null);
+
+    if (sendAttachments.some((a) => a.kind === "image") && selectedModel?.capabilities.vision === false) {
+      setError("The selected model can't read images. Pick a vision-capable model or remove the image.");
+      return false;
+    }
 
     let uploadedAttachments: PendingAttachment[] = [];
     if (sendAttachments.length > 0) {
