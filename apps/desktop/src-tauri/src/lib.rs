@@ -355,6 +355,7 @@ pub fn run() {
             commands::send_chat_message,
             commands::cancel_chat_message,
             commands::set_oikb_global_config,
+            commands::stop_daemon_for_update,
             commands::get_oikb_global_config,
             commands::write_oikb_sources,
             commands::read_oikb_sources,
