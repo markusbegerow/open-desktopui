@@ -13,6 +13,14 @@ use crate::openwebui_client::{
 use serde_json::Value;
 use tauri::ipc::Channel;
 
+/// Stops the bundled oikb daemon (and its process tree) so a Windows installer
+/// started by the updater can overwrite the install folder without hitting a
+/// locked `oikb.exe`.
+#[tauri::command]
+pub fn stop_daemon_for_update(app: tauri::AppHandle) {
+    daemon_sidecar::kill_daemon(&app);
+}
+
 #[tauri::command]
 pub async fn get_daemon_status(api_key: Option<String>) -> Result<Value, String> {
     oikb_client::get_health(api_key).await

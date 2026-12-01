@@ -79,20 +79,22 @@ Honest, current-state list — update this as items get closed out, don't let it
   - oikb's own default connection token (`~/.config/oikb/config.yaml`, written by `oikb_config.rs`) remains plaintext YAML — oikb itself (vendored, unmodified) re-reads this file directly on every sync call, so a Stronghold detour there would only protect a copy oikb never actually consults. This is an accepted residual risk, not an oversight.
 - **4 Open WebUI API integrations are unverified against a live server**: file upload, audio transcription, chat sharing, and message voting. Their request/response shapes were captured from a single instance and never confirmed against another. See the "unverified" comments in `openwebui_client.rs`.
 - **The oikb daemon sidecar is built only in CI.** `release.yml` freezes oikb with PyInstaller on each runner and merges `src-tauri/tauri.sidecar.conf.json` (`externalBin`) via `--config`, so release builds need no Python/`uv`. Local `tauri dev` still falls back to `uv run` (`oikbMainPath`). The frozen binary has only been smoke-tested (`--help`) in CI; verify a real `daemon` run per platform after the first release build.
-- **No auto-updater** — users must manually check for and download new releases.
 
 ## Auto-updates
 
 `tauri-plugin-updater` is wired in (`tauri.conf.json`'s `plugins.updater`, checked from Settings > About's "Check for updates" button). It checks `https://github.com/markusbegerow/open-desktopui/releases/latest/download/latest.json`, a manifest `tauri-action` generates automatically (`includeUpdaterJson: true` in `release.yml`) and signs with a keypair.
 
-**The keypair was generated locally during this session** (`npx tauri signer generate`) and is **not committed** — `.tauri-updater-key.pem`/`.pub` are gitignored. The **public** half is already embedded in `tauri.conf.json`'s `plugins.updater.pubkey`. The **private** half needs two things from you before a release will actually produce signed, verifiable updates:
+**Key rotation (0.1.7).** Releases 0.1.4-0.1.6 were signed with a key that did not match the public key embedded in the app, so "Install update" failed with *"The signature was created with a different key than the one provided"* (issue #15). The original private key was lost, so a new keypair was generated and its public half is now in `plugins.updater.pubkey`. Consequence: installs of 0.1.6 and older trust only the old key and **cannot auto-update** - they need to install 0.1.7 manually once. From 0.1.7 on, auto-update works.
 
-1. Add it to the repo's GitHub Actions secrets as `TAURI_SIGNING_PRIVATE_KEY` (paste the full contents of `.tauri-updater-key.pem`), and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if you set one (this key was generated with no password — `--ci` mode).
-2. **Decide where to back up `.tauri-updater-key.pem` itself, outside of GitHub Actions secrets** (a password manager, an offline vault, etc.) — this is the one piece of this whole setup that isn't safely re-generatable. If it's lost, every already-installed copy of the app has the *old* public key baked in and will refuse to trust updates signed by a new keypair, permanently breaking auto-updates for existing users until they manually reinstall.
+The **private** key is never committed. It must exist in two places:
+
+1. The repo's GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` (full contents of the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the key is password protected).
+2. A backup outside GitHub (password manager / offline vault). If it is lost again, every installed copy has the public key baked in and will refuse updates signed by a new keypair until reinstalled.
+
+**Sanity check after every release:** the key ID inside each `signature` of `latest.json` must equal the key ID of `plugins.updater.pubkey` (both are minisign key IDs; base64-decode the pubkey/signature, the second line is the key). A mismatch means the secret and the embedded pubkey are out of step.
 
 Also required: `bundle.createUpdaterArtifacts: true` in `tauri.conf.json`. Without it no `.sig` files or `latest.json` are produced, even with the secrets set (v0.1.3 shipped this way, so "Check for updates" failed).
 
-Until both of those are done, releases build and publish fine, just without a valid updater manifest — installs work, only the auto-update check doesn't yet.
 
 ## Dependency audits
 

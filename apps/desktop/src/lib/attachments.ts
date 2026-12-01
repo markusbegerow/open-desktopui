@@ -63,3 +63,17 @@ export function classifyAttachment(path: string): PendingAttachment | RejectedAt
 export function isRejected(result: PendingAttachment | RejectedAttachment): result is RejectedAttachment {
   return "rejected" in result;
 }
+
+// Splits a message's server files into what the model should *see* (pictures,
+// sent as image content) and what it should *search* (everything else, sent as
+// file references for retrieval).
+export function splitMessageFiles(
+  files: { type: "file"; id: string }[] | undefined,
+  attachments: { mimeType: string; fileId?: string }[] | undefined,
+): { files: { type: "file"; id: string }[] | undefined; imageIds: string[] } {
+  const imageIds = (attachments ?? [])
+    .filter((a) => a.fileId && a.mimeType.startsWith("image/"))
+    .map((a) => a.fileId as string);
+  const rest = (files ?? []).filter((f) => !imageIds.includes(f.id));
+  return { files: rest.length ? rest : undefined, imageIds };
+}

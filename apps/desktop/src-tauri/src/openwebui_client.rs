@@ -23,6 +23,15 @@ pub struct ChatMessage {
     pub content: String,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub files: Option<Vec<MessageFileRef>>,
+    /// Server file ids of images attached to this message. Not part of the
+    /// wire format itself: `stream_chat_completion` downloads each one and
+    /// turns it into an `image_url` content part, which is how a vision model
+    /// actually receives the picture (a `files` reference only feeds RAG).
+    #[serde(default, skip_serializing)]
+    pub image_ids: Vec<String>,
+    /// Resolved `data:` URLs for `image_ids`; filled in right before sending.
+    #[serde(skip)]
+    pub images: Vec<String>,
 }
 
 // `type` is kept as a plain string (not an enum) so an unexpected value from
@@ -2264,6 +2273,65 @@ pub struct CompletionOptions {
     pub tool_ids: Vec<String>,
 }
 
+/// `[{type:"text"}, {type:"image_url"}, …]` for a message with pictures.
+fn image_content_parts(text: &str, images: &[String]) -> Value {
+    let mut parts = Vec::new();
+    if !text.is_empty() {
+        parts.push(serde_json::json!({ "type": "text", "text": text }));
+    }
+    for url in images {
+        parts.push(serde_json::json!({ "type": "image_url", "image_url": { "url": url } }));
+    }
+    Value::Array(parts)
+}
+
+/// Largest picture sent inline; anything bigger is skipped rather than
+/// blowing up the request.
+const MAX_INLINE_IMAGE_BYTES: usize = 20 * 1024 * 1024;
+
+/// Downloads an uploaded file from the server as a `data:` URL when it is a
+/// supported image; `None` otherwise (the message is then sent without it).
+async fn fetch_file_as_data_url(
+    client: &reqwest::Client,
+    base_url: &str,
+    api_key: Option<&str>,
+    file_id: &str,
+) -> Option<String> {
+    use base64::Engine;
+    let url = format!("{}/api/v1/files/{}/content", base_url.trim_end_matches('/'), file_id);
+    let mut req = client.get(&url);
+    if let Some(key) = api_key.filter(|k| !k.is_empty()) {
+        req = req.bearer_auth(key);
+    }
+    let resp = req.send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let bytes = resp.bytes().await.ok()?;
+    if bytes.len() > MAX_INLINE_IMAGE_BYTES {
+        return None;
+    }
+    let mime = sniff_image_mime(&bytes)?;
+    Some(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&bytes)
+    ))
+}
+
+fn sniff_image_mime(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(&[0x89, 0x50, 0x4e, 0x47]) {
+        Some("image/png")
+    } else if b.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if b.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else if b.len() > 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
 /// The JSON body of `POST /api/chat/completions`.
 fn completion_body(
     model: &str,
@@ -2272,6 +2340,14 @@ fn completion_body(
     options: &CompletionOptions,
 ) -> Value {
     let mut body = serde_json::json!({ "model": model, "messages": messages, "stream": true });
+    // A message with pictures carries its content as OpenAI-style parts.
+    if let Some(wire) = body["messages"].as_array_mut() {
+        for (wire_msg, m) in wire.iter_mut().zip(messages) {
+            if !m.images.is_empty() {
+                wire_msg["content"] = image_content_parts(&m.content, &m.images);
+            }
+        }
+    }
     // Open WebUI's completion pipeline reads file/collection references from
     // the top-level `files` array to inject RAG context — a per-message
     // `files` field (still sent on each serialized `ChatMessage` above) isn't
@@ -2341,6 +2417,21 @@ pub async fn stream_chat_completion(
     cancel: std::sync::Arc<CancelToken>,
 ) -> Result<(), String> {
     let url = format!("{}/api/chat/completions", base_url.trim_end_matches('/'));
+    let mut messages = messages;
+    if messages.iter().any(|m| !m.image_ids.is_empty()) {
+        let fetcher = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(15))
+            .timeout(std::time::Duration::from_secs(60))
+            .build()
+            .map_err(|e| e.to_string())?;
+        for m in messages.iter_mut() {
+            for id in m.image_ids.clone() {
+                if let Some(data) = fetch_file_as_data_url(&fetcher, &base_url, api_key.as_deref(), &id).await {
+                    m.images.push(data);
+                }
+            }
+        }
+    }
     let body = completion_body(&model, &messages, &knowledge_ids, &options);
     // No overall timeout (replies can legitimately stream for minutes), but
     // an unreachable server must fail fast instead of hanging the composer.
@@ -2804,7 +2895,29 @@ mod chat_sync_tests {
     }
 
     fn user_message(content: &str) -> ChatMessage {
-        ChatMessage { role: "user".into(), content: content.into(), files: None }
+        ChatMessage { role: "user".into(), content: content.into(), files: None, image_ids: vec![], images: vec![] }
+    }
+
+    #[test]
+    fn completion_body_sends_images_as_image_url_parts() {
+        let mut msg = user_message("what is this?");
+        msg.images = vec!["data:image/png;base64,AAAA".into()];
+        let body = completion_body("vision", &[msg, user_message("plain")], &[], &CompletionOptions::default());
+        let parts = body["messages"][0]["content"].as_array().expect("parts array");
+        assert_eq!(parts[0], serde_json::json!({"type": "text", "text": "what is this?"}));
+        assert_eq!(parts[1]["type"], "image_url");
+        assert_eq!(parts[1]["image_url"]["url"], "data:image/png;base64,AAAA");
+        // Text-only messages and the internal fields stay as they were.
+        assert_eq!(body["messages"][1]["content"], "plain");
+        assert!(body["messages"][0].get("image_ids").is_none());
+        assert!(body["messages"][0].get("images").is_none());
+    }
+
+    #[test]
+    fn sniffs_supported_image_types() {
+        assert_eq!(sniff_image_mime(&[0x89, 0x50, 0x4e, 0x47, 0, 0]), Some("image/png"));
+        assert_eq!(sniff_image_mime(&[0xff, 0xd8, 0xff, 0xe0]), Some("image/jpeg"));
+        assert_eq!(sniff_image_mime(b"%PDF-1.7"), None);
     }
 
     #[test]

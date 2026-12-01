@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { check, Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -7,6 +8,7 @@ import { version } from "../../package.json";
 type UpdateStatus = "idle" | "checking" | "upToDate" | "available" | "downloading" | "error";
 
 const REPO_URL = "https://github.com/markusbegerow/open-desktopui";
+const RELEASES_URL = `${REPO_URL}/releases/latest`;
 const ISSUES_URL = `${REPO_URL}/issues`;
 const LINKEDIN_SHARE_URL = `https://www.linkedin.com/sharing/share-offsite/?url=${REPO_URL}`;
 const COFFEE_URL = "https://paypal.me/MarkusBegerow?country.x=DE&locale.x=de_DE";
@@ -27,6 +29,8 @@ export default function AboutTab() {
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [showManualLink, setShowManualLink] = useState(false);
 
   async function handleCheckForUpdates() {
     setUpdateStatus("checking");
@@ -53,12 +57,34 @@ export default function AboutTab() {
   async function handleInstallUpdate() {
     if (!pendingUpdate) return;
     setUpdateStatus("downloading");
+    setProgress(null);
+    setShowManualLink(false);
     try {
-      await pendingUpdate.downloadAndInstall();
+      let total = 0;
+      let received = 0;
+      await pendingUpdate.downloadAndInstall((event) => {
+        if (event.event === "Started") {
+          total = event.data.contentLength ?? 0;
+        } else if (event.event === "Progress") {
+          received += event.data.chunkLength;
+          if (total > 0) setProgress(Math.min(100, Math.round((received / total) * 100)));
+        } else if (event.event === "Finished") {
+          // The oikb daemon would keep files in the install folder locked.
+          invoke("stop_daemon_for_update").catch(() => {});
+        }
+      });
       await relaunch();
     } catch (err) {
       setUpdateStatus("error");
-      setUpdateError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      if (/signature|different key/i.test(message)) {
+        setUpdateError(
+          "This version can't verify the update (it was signed with a newer key). Please download and run the latest installer once - updates work automatically afterwards.",
+        );
+        setShowManualLink(true);
+      } else {
+        setUpdateError(message);
+      }
     }
   }
 
@@ -77,7 +103,8 @@ export default function AboutTab() {
             disabled={updateStatus === "checking" || updateStatus === "downloading"}
           >
             {updateStatus === "checking" && "Checking..."}
-            {updateStatus === "downloading" && "Downloading..."}
+            {updateStatus === "downloading" &&
+              (progress === null ? "Downloading..." : `Downloading... ${progress}%`)}
             {updateStatus === "available" &&
               `Install update (v${pendingUpdate?.version}) and restart`}
             {(updateStatus === "idle" || updateStatus === "upToDate" || updateStatus === "error") &&
@@ -86,6 +113,11 @@ export default function AboutTab() {
           {updateStatus === "upToDate" && <span className="status-ok">You're up to date</span>}
         </div>
         {updateStatus === "error" && <p className="status-error">{updateError}</p>}
+        {updateStatus === "error" && showManualLink && (
+          <div className="row">
+            <LinkButton url={RELEASES_URL}>⬇️ Download latest installer</LinkButton>
+          </div>
+        )}
       </fieldset>
 
       <fieldset>
