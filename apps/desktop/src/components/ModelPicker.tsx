@@ -1,3 +1,4 @@
+import { useTranslation } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { OpenWebUiModel } from "../lib/openWebUiClient";
 import { useFloatingMenu } from "../lib/useFloatingMenu";
@@ -10,6 +11,7 @@ export interface ModelPickerProps {
 }
 
 export default function ModelPicker({ models, selectedId, onSelect, disabled }: ModelPickerProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const { triggerRef, menuRef, style } = useFloatingMenu<HTMLButtonElement, HTMLDivElement>(
@@ -30,7 +32,7 @@ export default function ModelPicker({ models, selectedId, onSelect, disabled }: 
   }, [open]);
 
   const selectedModel = models.find((m) => m.id === selectedId);
-  const label = selectedModel ? selectedModel.name : models.length === 0 ? "No models" : "Select model";
+  const label = selectedModel ? selectedModel.name : models.length === 0 ? t("ui.noModels") : t("ui.selectModel");
 
   return (
     <div className="picker-dropdown" ref={rootRef}>
@@ -58,7 +60,7 @@ export default function ModelPicker({ models, selectedId, onSelect, disabled }: 
             >
               <span className="model-option-name">
                 {m.name}
-                {m.workspace && <span className="model-option-badge">preset</span>}
+                {m.workspace && <span className="model-option-badge">{t("ui.preset")}</span>}
               </span>
               {m.description && <span className="model-option-description">{m.description}</span>}
             </button>

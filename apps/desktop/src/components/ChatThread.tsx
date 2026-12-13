@@ -1,3 +1,4 @@
+import { useTranslation } from "../lib/i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { followScrollTop, isUserScroll } from "../lib/scroll";
 import MarkdownBody from "./MarkdownBody";
@@ -138,6 +139,7 @@ export default function ChatThread({
   onVote,
   onOpenAttachment,
 }: ChatThreadProps) {
+  const { t } = useTranslation();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -239,10 +241,10 @@ export default function ChatThread({
   return (
     <div className="chat-thread" ref={threadRef} onScroll={handleThreadScroll}>
       <div className="chat-thread-inner">
-        {messages.length === 0 && <p className="hint">Send a message to start the conversation.</p>}
+        {messages.length === 0 && <p className="hint">{t("ui.startHint")}</p>}
         {messages.map((m) => (
           <div key={m.id} data-message-id={m.id} className={`chat-message chat-message-${m.role}`}>
-            <div className="chat-message-role">{m.role === "user" ? "You" : "Assistant"}</div>
+            <div className="chat-message-role">{m.role === "user" ? t("ui.you") : t("ui.assistant")}</div>
             {m.attachments && m.attachments.length > 0 && (
               <div className="attachment-chip-row">
                 {m.attachments.map((a, i) => {
@@ -283,10 +285,10 @@ export default function ChatThread({
                 />
                 <div className="chat-message-edit-actions">
                   <button type="button" onClick={() => saveEdit(m.id)}>
-                    Save &amp; submit
+                    {t("ui.saveSubmit")}
                   </button>
                   <button type="button" onClick={cancelEdit}>
-                    Cancel
+                    {t("ui.cancel")}
                   </button>
                 </div>
               </div>
@@ -296,7 +298,7 @@ export default function ChatThread({
                   <ReasoningBlock text={m.reasoning} seconds={m.reasoningSeconds} thinking={m.thinking} />
                 )}
                 {m.streaming && !m.content && !m.reasoning ? (
-                  <span className="thinking-indicator" aria-label="Assistant is thinking">
+                  <span className="thinking-indicator" aria-label={t("ui.thinking")}>
                     <span className="thinking-dot" />
                     <span className="thinking-dot" />
                     <span className="thinking-dot" />
@@ -312,13 +314,13 @@ export default function ChatThread({
                 <button
                   type="button"
                   onClick={() => handleCopy(m)}
-                  title={copiedId === m.id ? "Copied" : "Copy"}
-                  aria-label={copiedId === m.id ? "Copied" : "Copy"}
+                  title={copiedId === m.id ? t("ui.copiedShort") : t("ui.copy")}
+                  aria-label={copiedId === m.id ? t("ui.copiedShort") : t("ui.copy")}
                 >
                   {copiedId === m.id ? <CheckIcon /> : <CopyIcon />}
                 </button>
                 {m.role === "user" && (
-                  <button type="button" onClick={() => startEdit(m)} title="Edit" aria-label="Edit">
+                  <button type="button" onClick={() => startEdit(m)} title={t("ui.edit")} aria-label={t("ui.edit")}>
                     <EditIcon />
                   </button>
                 )}
@@ -327,32 +329,32 @@ export default function ChatThread({
                     <button
                       type="button"
                       onClick={() => onRegenerate(m.id)}
-                      title="Regenerate"
-                      aria-label="Regenerate"
+                      title={t("ui.regenerate")}
+                      aria-label={t("ui.regenerate")}
                     >
                       <RegenerateIcon />
                     </button>
                     <button
                       type="button"
                       onClick={() => onVote(m.id, 1)}
-                      title="Good response"
-                      aria-label="Good response"
+                      title={t("ui.good")}
+                      aria-label={t("ui.good")}
                     >
                       <ThumbsUpIcon active={m.vote === 1} />
                     </button>
                     <button
                       type="button"
                       onClick={() => onVote(m.id, -1)}
-                      title="Bad response"
-                      aria-label="Bad response"
+                      title={t("ui.bad")}
+                      aria-label={t("ui.bad")}
                     >
                       <ThumbsDownIcon active={m.vote === -1} />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSpeak(m)}
-                      title={speakingId === m.id ? "Stop" : "Read aloud"}
-                      aria-label={speakingId === m.id ? "Stop" : "Read aloud"}
+                      title={speakingId === m.id ? t("ui.stop") : t("ui.readAloud")}
+                      aria-label={speakingId === m.id ? t("ui.stop") : t("ui.readAloud")}
                     >
                       {speakingId === m.id ? <StopIcon /> : <SpeakerIcon />}
                     </button>

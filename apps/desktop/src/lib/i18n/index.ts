@@ -32,6 +32,11 @@ function lookup(dict: Dictionary, key: string): string {
   return typeof value === "string" ? value : key;
 }
 
+// For the few places outside a provider.
+export function translate(language: Language, key: string): string {
+  return lookup(DICTIONARIES[language], key);
+}
+
 const I18nContext = createContext<Language>("en");
 
 export function I18nProvider({ language, children }: { language: Language; children: ReactNode }) {

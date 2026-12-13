@@ -7,6 +7,8 @@ mod openwebui_client;
 mod paste;
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
+use tauri_plugin_store::StoreExt;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -20,6 +22,46 @@ use tauri::{
 // and again whenever the Settings toggle changes. Defaults to `true` to
 // match today's behavior for the brief window before that first push.
 pub struct KeepRunningInTray(pub AtomicBool);
+
+const QUIT_DISCONNECT: &str = "Quit and disconnect";
+const QUIT: &str = "Quit";
+
+// Quits so that the next start shows the server choice instead of connecting.
+// The flag is read by the frontend (`getDisconnected` in settingsStore.ts).
+fn quit_disconnected(app: &tauri::AppHandle) {
+    let saved = app.store("settings.json").and_then(|store| {
+        store.set("disconnected", true);
+        store.save()
+    });
+    if let Err(e) = saved {
+        log::warn!("could not remember the disconnect: {e}");
+    }
+    app.exit(0);
+}
+
+// Asked when closing the main window would quit the app.
+fn ask_how_to_quit(app: tauri::AppHandle) {
+    app.dialog()
+        .message("Disconnect from the server before quitting?")
+        .title("Quit Open DesktopUI")
+        .buttons(MessageDialogButtons::YesNoCancelCustom(
+            QUIT_DISCONNECT.into(),
+            QUIT.into(),
+            "Cancel".into(),
+        ))
+        .show_with_result({
+            let app = app.clone();
+            move |result| match result {
+                MessageDialogResult::Yes => quit_disconnected(&app),
+                MessageDialogResult::No => app.exit(0),
+                MessageDialogResult::Custom(label) if label == QUIT_DISCONNECT => {
+                    quit_disconnected(&app)
+                }
+                MessageDialogResult::Custom(label) if label == QUIT => app.exit(0),
+                _ => {}
+            }
+        });
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -254,7 +296,7 @@ pub fn run() {
         )
         .on_window_event(|window, event| {
             // Closing the main window hides it to the tray instead of quitting
-            // the app — the tray's "Close" item is the only way to actually
+            // the app — the tray's "Quit" items are the only way to actually
             // exit (which then reaches `RunEvent::Exit` below and kills the
             // daemon) — unless the user has turned "keep running in tray"
             // off (KeepRunningInTray state), in which case closing behaves
@@ -272,6 +314,9 @@ pub fn run() {
                 if keep_running {
                     api.prevent_close();
                     let _ = window.hide();
+                } else if window.label() == "main" {
+                    api.prevent_close();
+                    ask_how_to_quit(window.app_handle().clone());
                 }
             }
         })
@@ -301,8 +346,10 @@ pub fn run() {
             }
 
             let show_item = MenuItem::with_id(app, "show", "Show", true, None::<&str>)?;
-            let close_item = MenuItem::with_id(app, "close", "Close", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &close_item])?;
+            let disconnect_item =
+                MenuItem::with_id(app, "disconnect", QUIT_DISCONNECT, true, None::<&str>)?;
+            let close_item = MenuItem::with_id(app, "close", QUIT, true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &disconnect_item, &close_item])?;
 
             // The only tray: `tauri.conf.json` must not declare a `trayIcon`
             // too, or Windows shows two icons. Left click opens the window,
@@ -333,6 +380,7 @@ pub fn run() {
                             let _ = window.set_focus();
                         }
                     }
+                    "disconnect" => quit_disconnected(app),
                     "close" => {
                         app.exit(0);
                     }
@@ -356,6 +404,7 @@ pub fn run() {
             commands::cancel_chat_message,
             commands::set_oikb_global_config,
             commands::stop_daemon_for_update,
+            commands::close_secondary_windows,
             commands::get_oikb_global_config,
             commands::write_oikb_sources,
             commands::read_oikb_sources,

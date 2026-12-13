@@ -1,3 +1,4 @@
+import UpdateBanner from "./components/UpdateBanner";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -19,11 +20,12 @@ import { FOCUS_SEARCH_EVENT, shortcutFor } from "./lib/shortcuts";
 import { setPrefill } from "./lib/prefill";
 import type { ChatSettings } from "./lib/chatOptions";
 import { useDesktopIntegration } from "./lib/useDesktopIntegration";
-import { getAppPrefs, getOpenWebUiConfig, setAppPrefs } from "./lib/settingsStore";
+import { getAppPrefs, getDisconnected, getOpenWebUiConfig, setAppPrefs } from "./lib/settingsStore";
 import { consumeVaultResetNotice } from "./lib/secureStore";
+import { isAddingServer } from "./lib/serverSwitch";
 import { applyChatTextSize, applyTheme } from "./lib/theme";
 import { classifyAttachment, isRejected, PendingAttachment } from "./lib/attachments";
-import { I18nProvider, Language, resolveLanguage, useTranslation } from "./lib/i18n";
+import { I18nProvider, Language, resolveLanguage, translate, useTranslation } from "./lib/i18n";
 import "highlight.js/styles/github-dark-dimmed.css";
 import "./App.css";
 
@@ -60,6 +62,7 @@ function App() {
   const [signedIn, setSignedIn] = useState(false);
   const [language, setLanguage] = useState<Language>("en");
   const [bootNotice, setBootNotice] = useState<string | null>(null);
+  const [addingServer] = useState(isAddingServer);
 
   useEffect(() => {
     getAppPrefs().then((prefs) => {
@@ -70,8 +73,21 @@ function App() {
   }, []);
 
   useEffect(() => {
-    getOpenWebUiConfig()
-      .then(async (config) => {
+    // Signing in to a further server: nothing of the current one may load.
+    if (addingServer) {
+      getAppPrefs().then((prefs) => setLanguage(resolveLanguage(prefs?.language, navigator.language)));
+      setCheckingAuth(false);
+      return;
+    }
+    // After "Quit and disconnect" nothing connects until a server is chosen.
+    // The system language until the account says otherwise.
+    getAppPrefs()
+      .then((prefs) => setLanguage(resolveLanguage(prefs?.language, navigator.language)))
+      .catch(() => {})
+      .then(getDisconnected)
+      .then(async (disconnected) => {
+        if (disconnected) return;
+        const config = await getOpenWebUiConfig();
         const isSignedIn = !!(config?.baseUrl && config?.apiKey);
         setSignedIn(isSignedIn);
         const prefs = await getAppPrefs();
@@ -89,7 +105,7 @@ function App() {
             // Non-fatal — keeps whatever displayName was already stored.
           }
         }
-        setLanguage(resolveLanguage(prefs?.language, detectedLanguage));
+        setLanguage(resolveLanguage(prefs?.language, detectedLanguage ?? navigator.language));
       })
       .catch((err) => {
         setBootNotice(
@@ -106,7 +122,7 @@ function App() {
         }
         setCheckingAuth(false);
       });
-  }, []);
+  }, [addingServer]);
 
   // Folders and chats are reconciled with Open WebUI right after sign-in, then
   // whenever the window regains focus and once a minute while it is visible.
@@ -175,7 +191,7 @@ function App() {
       if (found.isNew) {
         try {
           if (await isPermissionGranted()) {
-            sendNotification({ title: "Open DesktopUI", body: `Version ${found.version} is available (Settings → About).` });
+            sendNotification({ title: "Open DesktopUI", body: translate(resolveLanguage((await getAppPrefs())?.language, navigator.language), "ui.updateAvailable").replace("{version}", found.version) });
           }
         } catch {
           // a missing notification is not worth an error
@@ -316,7 +332,11 @@ function App() {
   }
 
   if (!signedIn) {
-    return <LoginView notice={bootNotice} onSignedIn={() => setSignedIn(true)} />;
+    return (
+      <I18nProvider language={language}>
+        <LoginView notice={bootNotice} adding={addingServer} onSignedIn={() => setSignedIn(true)} />
+      </I18nProvider>
+    );
   }
 
   return (
@@ -324,7 +344,7 @@ function App() {
     <div className="app-shell">
       {dragOver && (view === "home" || view === "chat") && (
         <div className="drop-overlay" aria-hidden="true">
-          <div className="drop-overlay-message">Drop to attach</div>
+          <div className="drop-overlay-message">{translate(language, "ui.dropToAttach")}</div>
         </div>
       )}
       <Sidebar
@@ -344,6 +364,8 @@ function App() {
           setView("settings");
         }}
       />
+      <div className="main-column">
+      {availableUpdate && <UpdateBanner key={availableUpdate} version={availableUpdate} />}
       <main className="content">
         {attachmentError && (
           <p className="status-error attachment-error">
@@ -395,6 +417,7 @@ function App() {
           />
         )}
       </main>
+      </div>
       {notesOpen && view !== "settings" && (
         <aside className="notes-panel">
           <NotesView onClose={() => setNotesOpen(false)} />

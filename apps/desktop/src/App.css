@@ -14,6 +14,100 @@ body {
   margin: 0;
 }
 
+/* Shared look. Colours come from canvas / canvastext so the theme switch
+   (lib/theme.ts) keeps working. */
+:root {
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --border: color-mix(in srgb, canvas 88%, canvastext 12%);
+  --border-strong: color-mix(in srgb, canvas 76%, canvastext 24%);
+  --surface: color-mix(in srgb, canvas 96%, canvastext 4%);
+  --surface-hover: color-mix(in srgb, canvas 90%, canvastext 10%);
+  --radius: 8px;
+  --radius-lg: 14px;
+  --shadow: 0 4px 18px rgba(0, 0, 0, 0.07);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+/* Base controls. `:where` has no specificity: any class rule wins. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
+  font: inherit;
+  font-size: 13px;
+  color: canvastext;
+  background-color: canvas;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+}
+
+:where(button) {
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: canvas;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+:where(button:hover:not(:disabled)) {
+  background: var(--surface-hover);
+}
+
+:where(button:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--accent);
+}
+
+:where(input, select, textarea, button):focus-visible {
+  outline: 2px solid var(--sb-accent);
+  outline-offset: 1px;
+}
+
+/* Styled drop-down lists where the webview supports them (WebView2 does).
+   Separate rules: an unknown ::picker() would drop a whole selector list. */
+select {
+  appearance: base-select;
+}
+
+select::picker(select) {
+  appearance: base-select;
+}
+
+:where(select) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+
+select::picker(select) {
+  margin-top: 4px;
+  padding: 4px;
+  color: canvastext;
+  background: canvas;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-menu);
+}
+
+option {
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+option:hover,
+option:focus-visible {
+  background: var(--surface-hover);
+}
+
 .app-shell {
   display: flex;
   height: 100vh;
@@ -79,7 +173,7 @@ body {
 
 .sidebar .sidebar-toggle {
   padding: 4px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   opacity: 0.7;
   flex-shrink: 0;
   line-height: 0;
@@ -133,7 +227,7 @@ body {
   padding: 8px 10px;
   margin: 4px 0 8px;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, canvas 95%, canvastext 5%);
   color: inherit;
   font-size: 13px;
@@ -274,7 +368,7 @@ body {
   width: 100%;
   padding: 7px 10px;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, canvas 95%, canvastext 5%);
   color: inherit;
   font: inherit;
@@ -301,7 +395,7 @@ body {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #1d4ed8;
+  background: var(--accent);
   color: white;
   display: flex;
   align-items: center;
@@ -326,7 +420,7 @@ img.sidebar-account-avatar {
   height: 56px;
   border-radius: 50%;
   object-fit: cover;
-  background: #1d4ed8;
+  background: var(--accent);
   color: white;
   display: flex;
   align-items: center;
@@ -417,8 +511,8 @@ img.sidebar-account-avatar {
 .conversation-rename-input {
   width: 100%;
   padding: 6px 10px;
-  border: 1px solid #1d4ed8;
-  border-radius: 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
   background: color-mix(in srgb, canvas 95%, canvastext 5%);
   color: inherit;
   font-size: 13px;
@@ -509,7 +603,7 @@ img.sidebar-account-avatar {
 
 .dashboard {
   border: 1px solid color-mix(in srgb, canvas 80%, canvastext 20%);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 20px;
   margin-bottom: 20px;
 }
@@ -565,12 +659,12 @@ img.sidebar-account-avatar {
   background: #3d7cf4;
 }
 .activity-level-4 {
-  background: #1d4ed8;
+  background: var(--accent);
 }
 
 .usage-card {
   border: 1px solid color-mix(in srgb, canvas 80%, canvastext 20%);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 20px;
   margin-bottom: 20px;
 }
@@ -594,7 +688,7 @@ img.sidebar-account-avatar {
 .usage-range button {
   padding: 6px 12px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -755,8 +849,8 @@ img.sidebar-account-avatar {
 }
 
 .settings-tabs button.active {
-  border-bottom-color: #1d4ed8;
-  background: color-mix(in srgb, #1d4ed8 10%, canvas 90%);
+  border-bottom-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, canvas 90%);
   font-weight: 600;
 }
 
@@ -846,7 +940,7 @@ fieldset input[type="password"] {
   margin-top: 4px;
   padding: 7px 10px;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, canvas 95%, canvastext 5%);
   color: inherit;
   font-size: 13px;
@@ -857,7 +951,7 @@ fieldset select {
   display: inline-block;
   padding: 5px 8px;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, canvas 95%, canvastext 5%);
   color: inherit;
   font-size: 13px;
@@ -868,21 +962,21 @@ fieldset select {
 fieldset input[type="text"]:focus,
 fieldset input[type="password"]:focus,
 fieldset select:focus {
-  outline: 2px solid color-mix(in srgb, #1d4ed8 60%, canvas 40%);
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, canvas 40%);
   outline-offset: 1px;
 }
 
 fieldset input[type="checkbox"] {
   width: 15px;
   height: 15px;
-  accent-color: #1d4ed8;
+  accent-color: var(--accent);
   margin: 0;
 }
 
 fieldset button:not(.link-button),
 .row button:not(.link-button) {
   padding: 5px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, canvas 60%, canvastext 40%);
   background: transparent;
   color: inherit;
@@ -902,13 +996,13 @@ fieldset button:not(.link-button):disabled,
 }
 
 fieldset button[type="submit"] {
-  border-color: #1d4ed8;
-  background: color-mix(in srgb, #1d4ed8 15%, canvas 85%);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, canvas 85%);
   font-weight: 600;
 }
 
 fieldset button[type="submit"]:hover {
-  background: color-mix(in srgb, #1d4ed8 25%, canvas 75%);
+  background: color-mix(in srgb, var(--accent) 25%, canvas 75%);
 }
 
 .row {
@@ -1073,7 +1167,7 @@ fieldset button[type="submit"]:hover {
 
 .chat-message-content {
   background: color-mix(in srgb, canvas 92%, canvastext 8%);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   padding: 8px 12px;
   display: inline-block;
   text-align: left;
@@ -1103,7 +1197,7 @@ fieldset button[type="submit"]:hover {
   width: 26px;
   height: 26px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   border: none;
   background: transparent;
   color: inherit;
@@ -1132,7 +1226,7 @@ fieldset button[type="submit"]:hover {
   font-size: 14px;
   line-height: 1.4;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, canvas 95%, canvastext 5%);
   color: inherit;
 }
@@ -1146,7 +1240,7 @@ fieldset button[type="submit"]:hover {
 .chat-message-content pre {
   overflow-x: auto;
   padding: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, canvas 80%, canvastext 20%);
 }
 
@@ -1214,14 +1308,14 @@ fieldset button[type="submit"]:hover {
   font-size: 14px;
   line-height: 1.4;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, canvas 95%, canvastext 5%);
   color: inherit;
 }
 
 .composer textarea:focus {
   outline: none;
-  border-color: #1d4ed8;
+  border-color: var(--accent);
 }
 
 .composer-send {
@@ -1237,14 +1331,14 @@ fieldset button[type="submit"]:hover {
   padding: 0;
   border-radius: 50%;
   border: none;
-  background: #1d4ed8;
+  background: var(--accent);
   color: white;
   cursor: pointer;
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .composer-send:hover:not(:disabled) {
-  background: color-mix(in srgb, #1d4ed8 85%, canvastext 15%);
+  background: color-mix(in srgb, var(--accent) 85%, canvastext 15%);
 }
 
 .composer-send:active:not(:disabled) {
@@ -1272,7 +1366,7 @@ fieldset button[type="submit"]:hover {
 }
 
 .composer-card:focus-within {
-  border-color: #1d4ed8;
+  border-color: var(--accent);
 }
 
 .composer-card .composer-input-wrap {
@@ -1371,7 +1465,7 @@ fieldset button[type="submit"]:hover {
   background: canvas;
   color: canvastext;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 20px;
   width: 100%;
   max-width: 360px;
@@ -1391,7 +1485,7 @@ fieldset button[type="submit"]:hover {
 
 .modal-actions button {
   padding: 6px 14px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, canvas 60%, canvastext 40%);
   background: transparent;
   color: inherit;
@@ -1491,7 +1585,7 @@ fieldset button[type="submit"]:hover {
   background: color-mix(in srgb, canvas 80%, transparent 20%);
   border: 3px dashed color-mix(in srgb, canvas 40%, canvastext 60%);
   margin: 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
 }
 
 .drop-overlay-message {
@@ -1576,7 +1670,7 @@ fieldset button[type="submit"]:hover {
 .picker-toggle {
   font-size: 12px;
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
   background: transparent;
   cursor: pointer;
@@ -1618,7 +1712,7 @@ fieldset button[type="submit"]:hover {
 }
 
 .picker-option.active {
-  background: color-mix(in srgb, #1d4ed8 20%, canvas 80%);
+  background: color-mix(in srgb, var(--accent) 20%, canvas 80%);
 }
 
 .login-view {
@@ -1630,10 +1724,15 @@ fieldset button[type="submit"]:hover {
 }
 
 .login-card {
-  width: 340px;
+  width: 380px;
+  max-width: calc(100vw - 32px);
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 32px;
+  border: 1px solid color-mix(in srgb, canvas 88%, canvastext 12%);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
 }
 
 .login-logo {
@@ -1670,17 +1769,72 @@ fieldset button[type="submit"]:hover {
   font-size: 13px;
 }
 
-.login-card input {
+.login-card input,
+.login-card select {
   display: block;
   width: 100%;
-  margin-top: 4px;
-  padding: 8px;
+  height: 40px;
+  margin-top: 6px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.login-card select {
+  display: flex;
 }
 
 .login-card button[type="submit"] {
-  margin-top: 12px;
-  padding: 8px;
-  font-weight: 600;
+  height: 40px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+
+.profile-picker h1 {
+  margin-top: 0;
+  text-align: center;
+}
+
+.login-subtitle {
+  margin: 0 0 8px;
+  text-align: center;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.server-details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.server-url {
+  opacity: 0.65;
+  overflow-wrap: anywhere;
+}
+
+.server-status {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, canvas 85%, #d97706 15%);
+}
+
+.server-status.signed-in {
+  background: color-mix(in srgb, canvas 85%, #16a34a 15%);
+}
+
+.server-actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, canvas 88%, canvastext 12%);
+}
+
+.server-actions .link-button.danger {
+  color: light-dark(#b91c1c, #f87171);
 }
 
 .link-button {
@@ -1709,8 +1863,8 @@ fieldset button[type="submit"]:hover {
 }
 
 .tag-filter .picker-toggle.active {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
 }
 
@@ -1720,7 +1874,7 @@ fieldset button[type="submit"]:hover {
   box-sizing: border-box;
   padding: 8px;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: canvas;
   color: canvastext;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
@@ -1885,7 +2039,7 @@ button.attachment-chip-open:hover {
   box-sizing: border-box;
   padding: 6px;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: canvas;
   color: canvastext;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
@@ -1959,7 +2113,7 @@ button.attachment-chip-open:hover {
 }
 
 .options-toggle.on {
-  background: #1d4ed8;
+  background: var(--accent);
 }
 
 .options-toggle.on::after {
@@ -2056,7 +2210,7 @@ button.attachment-chip-open:hover {
   max-height: 240px;
   overflow-y: auto;
   border: 1px solid color-mix(in srgb, canvas 70%, canvastext 30%);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: canvas;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
@@ -2066,7 +2220,7 @@ button.attachment-chip-open:hover {
   gap: 10px;
   align-items: baseline;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -2149,7 +2303,7 @@ button.attachment-chip-open:hover {
   width: 100%;
   padding: 6px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -2236,8 +2390,8 @@ button.attachment-chip-open:hover {
 .sidebar-update {
   margin: 0 8px 6px;
   padding: 6px 10px;
-  border: 1px solid #1d4ed8;
-  border-radius: 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   font-size: 12px;
@@ -2246,7 +2400,7 @@ button.attachment-chip-open:hover {
 }
 
 .sidebar-update:hover {
-  background: color-mix(in srgb, canvas 85%, #1d4ed8 15%);
+  background: color-mix(in srgb, canvas 85%, var(--accent) 15%);
 }
 
 /* Sub-pages of the "+" menu: a web address field and long, filterable lists */
@@ -2356,4 +2510,336 @@ body.is-dragging {
 
 .notes-panel .notes-list {
   width: 180px;
+}
+
+.server-switcher select {
+  width: 100%;
+}
+
+.server-row {
+  flex-wrap: wrap;
+}
+
+/* The logo file has wide blank margins of its own. */
+.login-card .login-logo {
+  margin: -36px 0 -20px;
+}
+
+/* --- Areas in the shared look ------------------------------------------- */
+
+/* Settings */
+.view h2 {
+  font-size: 22px;
+  margin-bottom: 16px;
+}
+
+.settings-tabs {
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+
+.settings-tabs button {
+  border: none;
+  border-radius: var(--radius);
+  margin: 0;
+  padding: 7px 14px;
+}
+
+.settings-tabs button.active {
+  background: color-mix(in srgb, var(--accent) 14%, canvas);
+  color: var(--sb-accent);
+}
+
+fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+  padding: 12px 18px 16px;
+}
+
+fieldset label {
+  margin: 10px 0;
+}
+
+fieldset input[type="text"],
+fieldset input[type="password"],
+fieldset select {
+  background-color: canvas;
+  border-color: var(--border-strong);
+  font-size: 13px;
+}
+
+fieldset select {
+  min-width: 180px;
+}
+
+.server-row {
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Primary and destructive actions */
+button.btn-primary,
+.row button.btn-primary,
+fieldset button.btn-primary:not(.link-button),
+.login-card button[type="submit"] {
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.btn-primary:hover:not(:disabled),
+.row button.btn-primary:hover:not(:disabled),
+fieldset button.btn-primary:not(.link-button):hover:not(:disabled),
+.login-card button[type="submit"]:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.login-card button[type="submit"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.btn-danger,
+.row button.btn-danger,
+fieldset button.btn-danger:not(.link-button) {
+  color: light-dark(#b91c1c, #f87171);
+  border-color: color-mix(in srgb, #dc2626 45%, canvas);
+}
+
+/* Sidebar */
+.sidebar {
+  background: var(--surface);
+  border-right-color: var(--border);
+}
+
+.sidebar-search {
+  background: canvas;
+  border-color: var(--border-strong);
+}
+
+.sidebar .sidebar-nav-button.active,
+.sidebar button.active {
+  background: color-mix(in srgb, var(--accent) 14%, canvas);
+}
+
+.server-switcher select {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+/* Home and chat */
+.usage-card,
+.source-card {
+  border-color: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.composer-card {
+  border-color: var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: canvas;
+  box-shadow: var(--shadow);
+}
+
+.composer-card .composer textarea {
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.composer-card:focus-within {
+  border-color: var(--accent);
+}
+
+/* The card shows the focus, not the field inside it. */
+.composer-card textarea:focus-visible {
+  outline: none;
+}
+
+.picker-toggle {
+  border-color: var(--border-strong);
+  border-radius: var(--radius);
+}
+
+/* Menus and dialogs */
+.picker-menu,
+.conversation-menu-list,
+.conversation-menu-submenu,
+.options-menu,
+.prompt-palette {
+  border-color: var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-menu);
+}
+
+.modal-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-menu);
+}
+
+/* A legend normally cuts into the card's border; floated it becomes a heading. */
+fieldset > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 15px;
+  opacity: 1;
+}
+
+fieldset > legend ~ * {
+  clear: both;
+}
+
+/* One line: value left, chevron right. */
+select,
+fieldset select,
+.login-card select {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+fieldset select {
+  height: 36px;
+  min-width: 260px;
+}
+
+.server-switcher select,
+.login-card select {
+  display: flex;
+}
+
+select::picker-icon {
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+fieldset .hint {
+  display: block;
+  margin: 6px 0;
+}
+
+.server-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.server-row .server-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.server-row .server-main input[type="text"] {
+  max-width: none;
+  margin-top: 0;
+}
+
+.server-row .server-main .hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.server-row .server-status {
+  font-size: 12px;
+}
+
+fieldset > .row {
+  margin: 6px 0 14px;
+}
+
+.sidebar-brand-logo {
+  width: 30px;
+  height: 30px;
+  margin: -4px;
+}
+
+.usage-tabs button,
+.usage-range button {
+  border: none;
+  background: transparent;
+}
+
+.usage-tabs button.active,
+.usage-range button.active {
+  background: color-mix(in srgb, var(--accent) 14%, canvas);
+  color: var(--sb-accent);
+}
+
+
+/* Narrow layouts (notes panel open): labels stay on one line. */
+.picker-toggle,
+.notes-list-head button {
+  white-space: nowrap;
+}
+
+.notes-list-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.notes-list-head h2 {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 18px;
+}
+
+fieldset h3 .hint {
+  display: inline;
+  margin-left: 4px;
+}
+
+.main-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.main-column > .content {
+  min-height: 0;
+}
+
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 32px;
+  background: color-mix(in srgb, canvas 86%, var(--accent) 14%);
+  border-bottom: 1px solid var(--accent);
+  font-size: 14px;
+}
+
+.update-banner-text {
+  flex: 1;
+  min-width: 200px;
+  font-weight: 600;
+}
+
+.update-banner-text .status-error {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+}
+
+
+.sidebar .sidebar-update {
+  border: 1px solid var(--accent);
 }

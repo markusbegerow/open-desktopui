@@ -1,16 +1,34 @@
 import { FormEvent, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentUser, login } from "../lib/openWebUiClient";
 import { syncServerAvatar } from "../lib/serverAvatar";
 import { pullFolders } from "../lib/folderSync";
-import { getOpenWebUiConfig, setAppPrefs, setOpenWebUiConfig } from "../lib/settingsStore";
+import {
+  addOrUpdateServer,
+  getDisconnected,
+  getOpenWebUiConfig,
+  listServers,
+  setAppPrefs,
+  setDisconnected,
+} from "../lib/settingsStore";
+import {
+  applyOikbForServer,
+  cancelAddServer,
+  finishAddServer,
+  removeServerAndReload,
+  switchServer,
+  takeSignInRequest,
+} from "../lib/serverSwitch";
+import ProfilePicker from "./ProfilePicker";
+import { useTranslation } from "../lib/i18n";
 import { isInsecureRemoteUrl } from "../lib/network";
 
-type Step = "loading" | "server" | "credentials";
+type Step = "loading" | "choose" | "server" | "credentials";
+type Server = Awaited<ReturnType<typeof listServers>>[number];
 
 // Credit bottom-left, app version bottom-right — same as the splash screen.
 function LoginFooter() {
+  const { t } = useTranslation();
   const [version, setVersion] = useState("");
   useEffect(() => {
     getVersion()
@@ -19,7 +37,7 @@ function LoginFooter() {
   }, []);
   return (
     <>
-      <span className="login-credit">Developed by Markus Begerow</span>
+      <span className="login-credit">{t("login.developedBy")} Markus Begerow</span>
       {version && <span className="login-version">v{version}</span>}
     </>
   );
@@ -28,10 +46,14 @@ function LoginFooter() {
 export default function LoginView({
   onSignedIn,
   notice,
+  adding = false,
 }: {
   onSignedIn: () => void;
   notice?: string | null;
+  // Signing in to a further server, next to the ones already stored.
+  adding?: boolean;
 }) {
+  const { t } = useTranslation();
   const [step, setStep] = useState<Step>("loading");
   const [baseUrl, setBaseUrl] = useState("");
   const [email, setEmail] = useState("");
@@ -39,22 +61,73 @@ export default function LoginView({
   const [status, setStatus] = useState<"idle" | "signing-in" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   const [insecureWarningAcked, setInsecureWarningAcked] = useState(false);
+  const [servers, setServers] = useState<Server[]>([]);
+  // The stored profile being signed in to; unset for a new server.
+  const [chosenId, setChosenId] = useState<string | undefined>(undefined);
+
+  function askForPassword(server: Server) {
+    setChosenId(server.id);
+    setBaseUrl(server.baseUrl);
+    setEmail(server.email ?? "");
+    setPassword("");
+    setError(null);
+    setStep("credentials");
+  }
 
   useEffect(() => {
-    // Returning users (server already known, just signed out) skip straight
-    // to credentials; only a genuine first run walks through the server-URL
-    // step too.
-    getOpenWebUiConfig()
-      .then((config) => {
-        if (config?.baseUrl) {
-          setBaseUrl(config.baseUrl);
-          setStep("credentials");
-        } else {
-          setStep("server");
-        }
+    // With stored profiles one of them is picked; only a first run (or adding
+    // another server) starts at the server-URL step.
+    if (adding) {
+      setStep("server");
+      return;
+    }
+    const requested = takeSignInRequest();
+    listServers()
+      .then((list) => {
+        setServers(list);
+        const wanted = list.find((s) => s.id === requested);
+        if (wanted) askForPassword(wanted);
+        else setStep(list.length > 0 ? "choose" : "server");
       })
       .catch(() => setStep("server"));
-  }, []);
+  }, [adding]);
+
+  async function handlePick(server: Server) {
+    if (!server.signedIn) {
+      askForPassword(server);
+      return;
+    }
+    // Still signed in. The active one only needs the app to open it.
+    const wasDisconnected = await getDisconnected();
+    try {
+      await setDisconnected(false);
+      if (server.active && (await getOpenWebUiConfig())?.apiKey) window.location.reload();
+      else await switchServer(server.id);
+    } catch (err) {
+      await setDisconnected(wasDisconnected);
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleRemove(server: Server) {
+    try {
+      await removeServerAndReload(server.id);
+      const list = await listServers();
+      setServers(list);
+      if (list.length === 0) setStep("server");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function handleAddFromPicker() {
+    setChosenId(undefined);
+    setBaseUrl("");
+    setEmail("");
+    setPassword("");
+    setError(null);
+    setStep("server");
+  }
 
   function handleContinue(e: FormEvent) {
     e.preventDefault();
@@ -79,17 +152,21 @@ export default function LoginView({
       // in the same pass — this is also what powers scoping local chat
       // history/dashboard stats per account, not just personalization.
       let accountId: string | undefined;
+      let user: Awaited<ReturnType<typeof getCurrentUser>> | undefined;
       try {
-        const user = await getCurrentUser(url, token);
+        user = await getCurrentUser(url, token);
         if (user.id) accountId = `${url}|${user.id}`;
-        if (user.name) await setAppPrefs({ displayName: user.name });
-        await syncServerAvatar(url, token, user);
       } catch {
         // Non-fatal: falls back to the "unscoped" history bucket and the
         // manual Settings display-name field.
       }
 
-      await setOpenWebUiConfig({ baseUrl: url, apiKey: token, accountId });
+      const serverId = await addOrUpdateServer({ baseUrl: url, apiKey: token, accountId, email: email.trim() }, chosenId);
+      // After saving: name and picture belong to the server just signed in to.
+      if (user) {
+        if (user.name) await setAppPrefs({ displayName: user.name });
+        await syncServerAvatar(url, token, user);
+      }
       // Needs the saved session (and account scope), hence after the line above.
       await pullFolders();
 
@@ -99,11 +176,13 @@ export default function LoginView({
       // once signed in (Addendum 6), sign-in itself is the one place left
       // that establishes the connection for both chat and KB sync.
       try {
-        await invoke("set_oikb_global_config", { url, token });
+        await applyOikbForServer(serverId);
       } catch {
         // Non-fatal: chat still works even if this fails; KB sync just
         // won't have a default connection until Settings/daemon are checked.
       }
+      await setDisconnected(false);
+      finishAddServer();
       onSignedIn();
       // Force a full remount so App.tsx re-checks auth from a clean state —
       // more robust than relying on the callback alone, which can lag under
@@ -119,16 +198,42 @@ export default function LoginView({
     return <div className="login-view" />;
   }
 
+  const otherServers = adding ? (
+    <button type="button" className="link-button" onClick={() => void cancelAddServer()}>
+      {t("login.cancel")}
+    </button>
+  ) : servers.length > 0 ? (
+    <button type="button" className="link-button" onClick={() => setStep("choose")}>
+      {t("login.backToServers")}
+    </button>
+  ) : null;
+
+  if (step === "choose") {
+    return (
+      <div className="login-view">
+        <ProfilePicker
+          servers={servers}
+          notice={notice}
+          error={error}
+          onPick={(server) => void handlePick(server)}
+          onRemove={(server) => void handleRemove(server)}
+          onAdd={handleAddFromPicker}
+        />
+        <LoginFooter />
+      </div>
+    );
+  }
+
   if (step === "server") {
     return (
       <div className="login-view">
         <form className="login-card" onSubmit={handleContinue}>
           <img src="/logo.png" alt="Open DesktopUI" className="login-logo" />
-          <h1>Connect to Open WebUI</h1>
+          <h1>{t("login.connectTitle")}</h1>
           {notice && <p className="status-error">{notice}</p>}
-          <p className="hint">Enter your Open WebUI server URL to continue...</p>
+          <p className="hint">{t("login.connectHint")}</p>
           <label>
-            Server URL
+            {t("login.serverUrl")}
             <input
               type="text"
               placeholder="http://localhost:3000"
@@ -142,14 +247,13 @@ export default function LoginView({
           </label>
           {insecureWarningAcked && isInsecureRemoteUrl(baseUrl.trim()) && (
             <p className="status-error">
-              This connection isn't encrypted (plain http to a non-local address) — anything you send,
-              including your password, could be readable on the network. Only continue if you trust this
-              network.
+              {t("login.insecure")}
             </p>
           )}
           <button type="submit" disabled={!baseUrl.trim()}>
-            {insecureWarningAcked && isInsecureRemoteUrl(baseUrl.trim()) ? "Continue anyway" : "Continue"}
+            {t(insecureWarningAcked && isInsecureRemoteUrl(baseUrl.trim()) ? "login.continueAnyway" : "login.continue")}
           </button>
+          {otherServers}
         </form>
         <LoginFooter />
       </div>
@@ -166,42 +270,51 @@ export default function LoginView({
               <span className="thinking-dot" />
               <span className="thinking-dot" />
             </span>
-            Signing in…
+            {t("login.signingIn")}
           </div>
         </div>
       )}
       <form className="login-card" onSubmit={handleSubmit}>
         <img src="/logo.png" alt="Open DesktopUI" className="login-logo" />
-        <h1>Sign in</h1>
+        <h1>{t("login.signIn")}</h1>
         {notice && <p className="status-error">{notice}</p>}
         <p className="hint server-line">
           {baseUrl}{" "}
           <button type="button" className="link-button inline" onClick={() => setStep("server")}>
-            Change
+            {t("login.change")}
           </button>
         </p>
 
         <label>
-          Email
+          {t("login.email")}
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
         </label>
         <label>
-          Password
+          {t("login.password")}
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
 
         {error && <p className="status-error">{error}</p>}
 
         <button type="submit" disabled={status === "signing-in"}>
-          {status === "signing-in" ? "Signing in..." : "Sign in"}
+          {t(status === "signing-in" ? "login.signingIn" : "login.signIn")}
         </button>
 
-        <p className="hint">
-          Prefer an API key instead? You can paste one directly in Settings after skipping sign-in.
-        </p>
-        <button type="button" className="link-button" onClick={onSignedIn}>
-          Skip for now
-        </button>
+        {!adding && (
+          <>
+            <p className="hint">
+              {t("login.apiKeyHint")}
+            </p>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => void setDisconnected(false).then(onSignedIn)}
+            >
+              {t("login.skip")}
+            </button>
+          </>
+        )}
+        {otherServers}
       </form>
       <LoginFooter />
     </div>

@@ -59,6 +59,47 @@ Go to **Actions → Release → Run workflow** (the `workflow_dispatch` trigger)
 
 This project isn't pursuing a Windows/Apple code-signing certificate at the moment — that's a deliberate call, not a stopgap blocking release. Unsigned installers work fine; users just click through one OS warning on first launch (see the README's Installation section and `release.yml`'s release-body text for the exact steps). If that changes later, see below.
 
+## Release notes standard
+
+All release notes are written in **English**, for users (not developers). Use the v0.1.6 release as the model. The release title is set by the workflow (`Open DesktopUI vX.Y.Z`), so the body starts directly with the first section.
+
+**Structure** - use `###` headings, only the sections that apply, always in this order:
+
+1. `### Important` - only when users must act (e.g. a manual reinstall). Put it first so it is not missed.
+2. `### New` - new features.
+3. `### Improved` - changes to existing features.
+4. `### Fixed` - bug fixes; reference the issue as `(#123)`.
+5. `### Under the hood` - tests, refactors, build and docs changes. Keep it to one or two lines, or leave it out.
+
+**Style**
+- One bullet per change: `- **Short title:** one or two sentences saying what the user sees or can now do.` Past tense for fixes ("Images were only attached as search references"), present tense for features.
+- Describe the user-visible effect, not the code. No file names, function names or internal jargon.
+- Use a nested list only when one feature has several parts (like the attach menu in v0.1.6).
+- No emojis, no "Thank you" block, no "version bumped" lines. Credit issue reporters in a single closing sentence only when they helped test.
+- Finish with `**Full Changelog:** https://github.com/markusbegerow/open-desktopui/compare/vPREVIOUS...vNEW`.
+- The "Installers aren't code-signed" text is added by `release.yml`; do not repeat it in the notes.
+
+**Template**
+
+```markdown
+### Important
+- **Action needed:** what users must do, and why.
+
+### New
+- **Feature name:** what it does and how to use it.
+
+### Improved
+- **Area:** what is better now.
+
+### Fixed
+- **What was broken:** what happened before and what happens now (#123).
+
+### Under the hood
+- Added unit tests for ...
+
+**Full Changelog:** https://github.com/markusbegerow/open-desktopui/compare/vPREVIOUS...vNEW
+```
+
 ## Adding code signing later
 
 This repo doesn't have the certificates today, and there's no current plan to get them — but if that changes:

@@ -62,6 +62,13 @@ A native, cross-platform desktop chat client that talks directly to your own **O
 - Remembers window size and position, lives in the tray, optional start with the system
 - Looks for new versions shortly after start and then once a day in the background, and tells you in the sidebar - a version found earlier shows right at start (switch off in Settings → System)
 
+### 🗂️ Several servers
+- Add more Open WebUI servers (or accounts) from the sidebar or Settings → Account and switch between them; one is active at a time
+- The sign-in screen offers the stored servers to pick from. Signing out keeps a server's profile; **Remove** deletes it and its saved sign-in
+- Chats, folders, notes, prompts, memories, the default model and Knowledge Base sources are kept per server
+- When quitting from the tray you choose: **Quit** reconnects at the next start, **Quit and disconnect** starts at the server choice (no password needed). With "keep running in tray" off, closing the window asks the same
+- Only the active server is synced; `opendesktopui://` chat links find chats of the active server
+
 ### 📚 Knowledge Base Sync (powered by [oikb](https://github.com/open-webui/oikb))
 - Add local folders (and 40+ other source types oikb supports) as sync sources for your Open WebUI Knowledge Bases
 - Per-source sync interval, one-click manual sync, live status and history

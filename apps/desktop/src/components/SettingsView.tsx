@@ -10,8 +10,9 @@ import {
   getOpenWebUiConfig,
   setAppPrefs,
   setOpenWebUiConfig,
-  signOut,
 } from "../lib/settingsStore";
+import { signOutAndReload } from "../lib/serverSwitch";
+import { ServerList } from "./ServerSwitcher";
 import { clearHistory, closeChatDb, getMessages, listConversations } from "../lib/chatHistory";
 import { applyChatTextSize, applyTheme, Theme } from "../lib/theme";
 import type { AppPrefs } from "../lib/settingsStore";
@@ -199,10 +200,11 @@ export default function SettingsView({
     setSaveError(null);
     try {
       await setOpenWebUiConfig({ baseUrl: baseUrl.trim(), apiKey: apiKey.trim() });
-      if (baseUrl.trim()) {
+      // Without a token oikb would keep the previous server's one.
+      if (baseUrl.trim() && apiKey.trim()) {
         await invoke("set_oikb_global_config", {
           url: baseUrl.trim(),
-          token: apiKey.trim() || undefined,
+          token: apiKey.trim(),
         });
       }
       setSaved(true);
@@ -271,7 +273,7 @@ export default function SettingsView({
     try {
       let granted = await isPermissionGranted();
       if (!granted) granted = (await requestPermission()) === "granted";
-      if (!granted) setNotifyWarning("Notification permission wasn't granted — check your OS settings.");
+      if (!granted) setNotifyWarning(t("ui.notifyDenied"));
     } catch (err) {
       setNotifyWarning(err instanceof Error ? err.message : String(err));
     }
@@ -315,8 +317,8 @@ export default function SettingsView({
   }
 
   async function handleClearHistory() {
-    const ok = await confirm("Clear all local chat history for this account? This can't be undone.", {
-      title: "Clear chat history",
+    const ok = await confirm(t("ui.clearChatConfirm"), {
+      title: t("ui.clearChatTitle"),
       kind: "warning",
     });
     if (!ok) return;
@@ -336,8 +338,8 @@ export default function SettingsView({
   // a restart (the sql plugin opens its pool once at startup).
   async function handleRepairChatDb() {
     const ok = await confirm(
-      "This deletes all local chat history and restarts the app. Conversations already shared to Open WebUI remain there. Only do this if the app is failing to load your chats. Continue?",
-      { title: "Repair local database", kind: "warning" },
+      t("ui.repairConfirm"),
+      { title: t("ui.repairDb"), kind: "warning" },
     );
     if (!ok) return;
     setRepairingDb(true);
@@ -360,8 +362,8 @@ export default function SettingsView({
   // cached (unreadable) vault handle is dropped and a fresh one is created.
   async function handleResetVault() {
     const ok = await confirm(
-      "This deletes the saved credentials (Open WebUI sign-in, API keys) and you will have to sign in again. Chat history is not affected. Continue?",
-      { title: "Reset saved credentials", kind: "warning" },
+      t("ui.resetConfirm"),
+      { title: t("ui.resetCreds"), kind: "warning" },
     );
     if (!ok) return;
     setRepairError(null);
@@ -390,7 +392,7 @@ export default function SettingsView({
         content: JSON.stringify(data, null, 2),
       });
       if (!saved) return;
-      setExportAllStatus("Exported");
+      setExportAllStatus(t("ui.exported"));
     } catch (err) {
       setExportAllStatus(err instanceof Error ? err.message : String(err));
     } finally {
@@ -414,8 +416,7 @@ export default function SettingsView({
   async function handleSignOut() {
     setSignOutError(null);
     try {
-      await signOut();
-      window.location.reload();
+      await signOutAndReload();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       logError(`Sign out failed: ${message}`);
@@ -428,10 +429,10 @@ export default function SettingsView({
     setStatusMessage("");
     try {
       const url = baseUrl.trim().replace(/\/+$/, "");
-      if (!url) throw new Error("Enter a server URL first");
+      if (!url) throw new Error(t("ui.enterUrl"));
       await invoke("test_openwebui_connection", { baseUrl: url, apiKey: apiKey.trim() || undefined });
       setStatus("ok");
-      setStatusMessage("Connected");
+      setStatusMessage(t("ui.connected"));
     } catch (err) {
       setStatus("error");
       setStatusMessage(err instanceof Error ? err.message : String(err));
@@ -540,7 +541,7 @@ export default function SettingsView({
                 </select>
               </label>
               {models.length === 0 && (
-                <p className="hint">Connect to Open WebUI (Account tab) to pick a default model.</p>
+                <p className="hint">{t("ui.pickModelHint")}</p>
               )}
               <label>
                 {t("settings.sendKey")}
@@ -607,7 +608,7 @@ export default function SettingsView({
                     {t("settings.displayName")}
                     <input
                       type="text"
-                      placeholder="Your name"
+                      placeholder={t("ui.yourName")}
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       onBlur={handleDisplayNameBlur}
@@ -615,7 +616,7 @@ export default function SettingsView({
                   </label>
                 )}
                 {saved && <span className="status-ok">{t("common.saved")}</span>}
-                {saveError && <span className="status-error">Save failed: {saveError}</span>}
+                {saveError && <span className="status-error">{t("ui.saveFailed")} {saveError}</span>}
               </fieldset>
 
               <fieldset>
@@ -654,18 +655,20 @@ export default function SettingsView({
                 )}
               </fieldset>
 
+              <ServerList />
+
               <fieldset>
                 <legend>{t("settings.connection")}</legend>
                 {hasSession ? (
                   <>
-                    <p className="hint">Signed in. Sign out to switch servers or accounts.</p>
+                    <p className="hint">{t("servers.signedInHint")}</p>
                     <div className="connection-display">
                       <div>
-                        <span className="hint">Server</span>
+                        <span className="hint">{t("ui.server")}</span>
                         <div>{baseUrl}</div>
                       </div>
                       <div>
-                        <span className="hint">API key</span>
+                        <span className="hint">{t("ui.apiKey")}</span>
                         <div>••••••••{apiKey.slice(-4)}</div>
                       </div>
                     </div>
@@ -673,11 +676,10 @@ export default function SettingsView({
                 ) : (
                   <>
                     <p className="hint">
-                      Normally set via the sign-in screen. Edit here only to paste a static API key
-                      instead of signing in (e.g. for SSO-only servers).
+                      {t("ui.manualKeyHint")}
                     </p>
                     <label>
-                      Server URL
+                      {t("ui.serverUrl")}
                       <input
                         type="text"
                         placeholder="http://localhost:3000"
@@ -687,7 +689,7 @@ export default function SettingsView({
                       />
                     </label>
                     <label>
-                      API key
+                      {t("ui.apiKey")}
                       <input
                         type="password"
                         placeholder="sk-..."
@@ -700,16 +702,16 @@ export default function SettingsView({
                 )}
                 <div className="row">
                   <button type="button" onClick={handleTestConnection} disabled={status === "testing"}>
-                    {status === "testing" ? "Testing..." : t("settings.testConnection")}
+                    {status === "testing" ? t("ui.testing") : t("settings.testConnection")}
                   </button>
                   {status === "ok" && <span className="status-ok">{statusMessage}</span>}
                   {status === "error" && <span className="status-error">{statusMessage}</span>}
                 </div>
                 <div className="row">
-                  <button type="button" onClick={handleSignOut}>
+                  <button type="button" className="btn-danger" onClick={handleSignOut}>
                     {t("settings.signOut")}
                   </button>
-                  {signOutError && <span className="status-error">Sign out failed: {signOutError}</span>}
+                  {signOutError && <span className="status-error">{t("ui.signOutFailed")} {signOutError}</span>}
                 </div>
               </fieldset>
             </div>
@@ -791,16 +793,16 @@ export default function SettingsView({
         {activeTab === "privacy" && (
           <fieldset>
             <legend>{t("settings.data")}</legend>
-            <p className="hint">Clears local chat history for the current account only.</p>
+            <p className="hint">{t("ui.clearScope")}</p>
             <div className="row">
-              <button type="button" onClick={handleClearHistory} disabled={clearingHistory}>
-                {clearingHistory ? "Clearing..." : t("settings.clearHistory")}
+              <button type="button" className="btn-danger" onClick={handleClearHistory} disabled={clearingHistory}>
+                {clearingHistory ? t("ui.clearing") : t("settings.clearHistory")}
               </button>
-              {historyCleared && <span className="status-ok">Cleared</span>}
+              {historyCleared && <span className="status-ok">{t("ui.cleared")}</span>}
             </div>
             <div className="row">
               <button type="button" onClick={handleExportAll} disabled={exportingAll}>
-                {exportingAll ? "Exporting..." : t("settings.exportAll")}
+                {exportingAll ? t("ui.exporting") : t("settings.exportAll")}
               </button>
               {exportAllStatus && <span className="status-ok">{exportAllStatus}</span>}
             </div>
@@ -810,19 +812,17 @@ export default function SettingsView({
               <code>{dataDir ?? "..."}</code>
             </p>
             <div className="row">
-              <button type="button" onClick={handleRepairChatDb} disabled={repairingDb}>
-                {repairingDb ? "Repairing..." : "Repair local database"}
+              <button type="button" className="btn-danger" onClick={handleRepairChatDb} disabled={repairingDb}>
+                {repairingDb ? t("ui.repairing") : t("ui.repairDb")}
               </button>
-              {dbRepaired && <span className="status-ok">Repaired — restarting...</span>}
+              {dbRepaired && <span className="status-ok">{t("ui.repaired")}</span>}
             </div>
             <p className="hint">
-              Only use this if the app is failing to load your chat history. It deletes all local
-              chat history and restarts the app. It does not fix unreadable saved credentials —
-              use the button below for that.
+              {t("ui.repairHint")}
             </p>
             <div className="row">
-              <button type="button" onClick={handleResetVault}>
-                Reset saved credentials
+              <button type="button" className="btn-danger" onClick={handleResetVault}>
+                {t("ui.resetCreds")}
               </button>
               {repairError && <span className="status-error">{repairError}</span>}
             </div>
@@ -831,13 +831,13 @@ export default function SettingsView({
                 {t("settings.showInFolder")}
               </button>
               <button type="button" onClick={handleCopyDataPath} disabled={!dataDir}>
-                {pathCopied ? "Copied!" : t("settings.copyPath")}
+                {pathCopied ? t("ui.copied") : t("settings.copyPath")}
               </button>
             </div>
           </fieldset>
         )}
 
-        {loadError && <p className="status-error">Could not load saved settings: {loadError}</p>}
+        {loadError && <p className="status-error">{t("ui.loadFailed")} {loadError}</p>}
       </div>
     </div>
   );

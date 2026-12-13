@@ -1,3 +1,4 @@
+import { useTranslation } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import AttachButton from "./AttachButton";
 import Composer, { ComposerHandle } from "./Composer";
@@ -33,6 +34,7 @@ export default function HomeView({
   onRemoveAttachment,
   onAttachmentError,
 }: HomeViewProps) {
+  const { t } = useTranslation();
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
   const [models, setModels] = useState<OpenWebUiModel[]>([]);
   const [model, setModel] = useState<string>("");
@@ -84,7 +86,7 @@ export default function HomeView({
 
   return (
     <div className="view home-view">
-      <h1 className="home-greeting">{renderGreeting(greetingIndex, displayName)}</h1>
+      <h1 className="home-greeting">{renderGreeting(greetingIndex, t, displayName)}</h1>
 
       <UsageOverview />
 
@@ -99,7 +101,7 @@ export default function HomeView({
                   <button
                     type="button"
                     className="attachment-chip-remove"
-                    aria-label="Remove knowledge"
+                    aria-label={t("ui.removeKnowledge")}
                     onClick={() => toggleKnowledgeBase(id)}
                   >
                     ×
