@@ -1,3 +1,4 @@
+import { useTranslation } from "../lib/i18n";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -18,12 +19,14 @@ import {
   setOikbDaemonConfig,
   setOikbSources,
 } from "../lib/settingsStore";
+import { seedOikbSources } from "../lib/serverSwitch";
 import { KnowledgeBase, listKnowledgeBases } from "../lib/openWebUiClient";
 
 const POLL_INTERVAL_MS = 5000;
 const INTERVAL_OPTIONS = ["15m", "30m", "1h", "6h", "12h", "1d"];
 
 export default function KbSyncView() {
+  const { t, language } = useTranslation();
   const [health, setHealth] = useState<DaemonHealth | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +54,7 @@ export default function KbSyncView() {
   async function performRestart(mainPath: string, yaml: string, apiKey: string): Promise<boolean> {
     setRestartError(null);
     if (!mainPath.trim()) {
-      setRestartError("Set the oikb project folder below first.");
+      setRestartError(t("ui.setFolderFirst"));
       return false;
     }
     setRestarting(true);
@@ -124,30 +127,10 @@ export default function KbSyncView() {
         await setOikbDaemonConfig({ ...daemonConfig, yamlPath: yaml });
       }
 
-      // Seed the local source list from whatever's already in .oikb.yaml,
-      // the first time only — after that, the app's local list is the
+      // After the one-time import from .oikb.yaml the app's local list is the
       // superset of truth (including disabled sources oikb never sees).
-      let loadedSources = await getOikbSources();
-      if (loadedSources.length === 0 && yaml) {
-        try {
-          const existing = await invoke<
-            { name: string; folder: string; kb_id: string; interval: string }[]
-          >("read_oikb_sources", { yamlPath: yaml });
-          if (existing.length > 0) {
-            loadedSources = existing.map((e) => ({
-              id: crypto.randomUUID(),
-              name: e.name,
-              folder: e.folder,
-              kbId: e.kb_id,
-              enabled: true,
-              interval: e.interval || "1h",
-            }));
-            await setOikbSources(loadedSources);
-          }
-        } catch {
-          // Non-fatal — starts with an empty source list.
-        }
-      }
+      await seedOikbSources(yaml);
+      const loadedSources = await getOikbSources();
       setSources(loadedSources);
 
       if (daemonConfig?.oikbMainPath) {
@@ -310,8 +293,8 @@ export default function KbSyncView() {
   }
 
   async function handleDeleteSource(id: string) {
-    const ok = await confirm("Remove this source? Its folder/KB configuration will be lost.", {
-      title: "Remove source",
+    const ok = await confirm(t("ui.removeSourceConfirm"), {
+      title: t("ui.removeSource"),
       kind: "warning",
     });
     if (!ok) return;
@@ -319,8 +302,8 @@ export default function KbSyncView() {
   }
 
   async function handleClearSyncHistory() {
-    const ok = await confirm("Clear the sync history log? This can't be undone.", {
-      title: "Clear history",
+    const ok = await confirm(t("ui.clearSyncConfirm"), {
+      title: t("ui.clearHistory"),
       kind: "warning",
     });
     if (!ok) return;
@@ -342,22 +325,21 @@ export default function KbSyncView() {
 
   return (
     <div className="view">
-      <h2>Knowledge Base Sync</h2>
+      <h2>{t("ui.kbSync")}</h2>
 
       {configLoaded && !oikbMainPath.trim() && (
-        <p className="hint">Set the oikb project folder below to start the sync daemon.</p>
+        <p className="hint">{t("ui.setFolderHint")}</p>
       )}
       {configLoaded && oikbMainPath.trim() && error && errorStreak >= 2 && (
         <p className="status-error">
-          {error} — the app manages the sync daemon automatically; check the oikb project folder
-          below is set correctly.
+          {error} — {t("ui.daemonError")}
         </p>
       )}
-      {restartError && <p className="status-error">Daemon restart failed: {restartError}</p>}
+      {restartError && <p className="status-error">{t("ui.restartFailed")} {restartError}</p>}
 
       <fieldset>
-        <legend>Sources</legend>
-        {sources.length === 0 && <p className="hint">No sources yet — add one below.</p>}
+        <legend>{t("ui.sources")}</legend>
+        {sources.length === 0 && <p className="hint">{t("ui.noSources")}</p>}
 
         {sources.length > 0 && (
           <div className="source-list">
@@ -380,23 +362,23 @@ export default function KbSyncView() {
                         onClick={() => handleSyncNow(s.name)}
                         disabled={!s.enabled || syncing === s.name}
                       >
-                        {syncing === s.name ? "Syncing..." : "Sync now"}
+                        {syncing === s.name ? t("ui.syncing") : t("ui.syncNow")}
                       </button>
                       <button type="button" onClick={() => handleDeleteSource(s.id)}>
-                        Remove
+                        {t("ui.remove")}
                       </button>
                     </div>
                   </div>
                   <div className="source-card-body">
                     <div className="source-card-field">
-                      <span className="source-card-label">Folder</span>
+                      <span className="source-card-label">{t("ui.folder")}</span>
                       <span className="source-folder-path" title={s.folder}>{s.folder}</span>
                       <button type="button" onClick={() => handleChangeSourceFolder(s.id)}>
-                        Change...
+                        {t("ui.change")}
                       </button>
                     </div>
                     <div className="source-card-field">
-                      <span className="source-card-label">Knowledge Base</span>
+                      <span className="source-card-label">{t("ui.knowledgeBase")}</span>
                       {knowledgeBases.length > 0 ? (
                         <select
                           value={s.kbId}
@@ -416,7 +398,7 @@ export default function KbSyncView() {
                       )}
                     </div>
                     <div className="source-card-field">
-                      <span className="source-card-label">Sync every</span>
+                      <span className="source-card-label">{t("ui.syncEvery")}</span>
                       <select
                         value={s.interval}
                         onChange={(e) => handleChangeSourceInterval(s.id, e.target.value)}
@@ -429,13 +411,13 @@ export default function KbSyncView() {
                       </select>
                     </div>
                     <div className="source-card-field">
-                      <span className="source-card-label">Status</span>
+                      <span className="source-card-label">{t("ui.status")}</span>
                       {!s.enabled ? (
-                        <span className="hint">disabled</span>
+                        <span className="hint">{t("ui.disabled")}</span>
                       ) : live ? (
                         <StatusBadge status={live.status} />
                       ) : (
-                        <span className="hint">pending</span>
+                        <span className="hint">{t("ui.pending")}</span>
                       )}
                     </div>
                   </div>
@@ -448,16 +430,16 @@ export default function KbSyncView() {
         <form onSubmit={handleAddSource} className="row">
           <input
             type="text"
-            placeholder="Name"
+            placeholder={t("ui.name")}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
           <button type="button" onClick={handlePickNewFolder}>
-            {newFolder ? "Change folder..." : "Choose folder..."}
+            {newFolder ? t("ui.changeFolder") : t("ui.chooseFolder")}
           </button>
           {newFolder && <span className="hint">{newFolder}</span>}
           <select value={newKbId} onChange={(e) => setNewKbId(e.target.value)}>
-            <option value="">Pick Knowledge Base...</option>
+            <option value="">{t("ui.pickKb")}</option>
             {knowledgeBases.map((kb) => (
               <option key={kb.id} value={kb.id}>
                 {kb.name}
@@ -472,7 +454,7 @@ export default function KbSyncView() {
             ))}
           </select>
           <button type="submit" disabled={!newName.trim() || !newFolder.trim() || !newKbId}>
-            Add source
+            {t("ui.addSource")}
           </button>
         </form>
       </fieldset>
@@ -483,19 +465,18 @@ export default function KbSyncView() {
         onClick={() => setShowAdvanced((v) => !v)}
         aria-expanded={showAdvanced}
       >
-        {showAdvanced ? "▾" : "▸"} Advanced: daemon connection
+        {showAdvanced ? "▾" : "▸"} {t("ui.advanced")}
       </button>
 
       {showAdvanced && (
       <form onSubmit={handleSaveDaemonConfig} className="settings-form daemon-config-form">
         <fieldset>
-          <legend>Daemon connection</legend>
+          <legend>{t("ui.daemonConnection")}</legend>
           <p className="hint">
-            The app runs <code>oikb daemon</code> itself from this folder and restarts it
-            automatically whenever a source changes above.
+            {t("ui.daemonHint")}
           </p>
           <label>
-            oikb project folder (the <code>oikb-main</code> checkout — not a sync source)
+            {t("ui.projectFolder")}
             <div className="row">
               <input
                 type="text"
@@ -504,12 +485,12 @@ export default function KbSyncView() {
                 onChange={(e) => setOikbMainPath(e.target.value)}
               />
               <button type="button" onClick={handleChooseOikbMainFolder}>
-                Choose folder...
+                {t("ui.chooseFolder")}
               </button>
             </div>
           </label>
           <label>
-            .oikb.yaml path
+            {t("ui.yamlPath")}
             <div className="row">
               <input
                 type="text"
@@ -518,31 +499,31 @@ export default function KbSyncView() {
                 onChange={(e) => setYamlPath(e.target.value)}
               />
               <button type="button" onClick={handleChooseYamlFile}>
-                Choose file...
+                {t("ui.chooseFile")}
               </button>
             </div>
           </label>
           <label>
-            Daemon API key
+            {t("ui.daemonKey")}
             <input
               type="password"
-              placeholder="Only needed if you want the daemon to require it"
+              placeholder={t("ui.daemonKeyHint")}
               value={daemonApiKey}
               onChange={(e) => setDaemonApiKey(e.target.value)}
             />
           </label>
           <div className="row">
-            <button type="submit">Save</button>
-            {daemonSaved && <span className="status-ok">Saved</span>}
+            <button type="submit">{t("ui.save")}</button>
+            {daemonSaved && <span className="status-ok">{t("ui.saved")}</span>}
             <button type="button" onClick={handleCopyStartCommand} disabled={!yamlPath.trim()}>
-              {copied ? "Copied!" : "Copy start command"}
+              {copied ? t("ui.copied") : t("ui.copyStart")}
             </button>
             <button
               type="button"
               onClick={() => performRestart(oikbMainPath, yamlPath, daemonApiKey).then(refresh)}
               disabled={restarting}
             >
-              {restarting ? "Restarting..." : "Restart daemon"}
+              {restarting ? t("ui.restarting") : t("ui.restartDaemon")}
             </button>
           </div>
           <DaemonReadyBadge />
@@ -551,23 +532,23 @@ export default function KbSyncView() {
       )}
 
       <div className="row">
-        <h3>Recent history</h3>
+        <h3>{t("ui.recentHistory")}</h3>
         <button type="button" onClick={handleClearSyncHistory} disabled={clearingHistory}>
-          {clearingHistory ? "Clearing..." : "Clear history"}
+          {clearingHistory ? t("ui.clearing") : t("ui.clearHistory")}
         </button>
       </div>
       {history.length === 0 ? (
-        <p className="hint">No sync history yet.</p>
+        <p className="hint">{t("ui.noHistory")}</p>
       ) : (
         <div className="table-scroll">
         <table className="sources-table">
           <thead>
             <tr>
-              <th>Source</th>
-              <th>Status</th>
-              <th>Started</th>
-              <th>Duration</th>
-              <th>Error</th>
+              <th>{t("ui.source")}</th>
+              <th>{t("ui.status")}</th>
+              <th>{t("ui.started")}</th>
+              <th>{t("ui.duration")}</th>
+              <th>{t("ui.error")}</th>
             </tr>
           </thead>
           <tbody>
@@ -579,7 +560,7 @@ export default function KbSyncView() {
                 <td>
                   <StatusBadge status={h.status} />
                 </td>
-                <td>{new Date(h.started_at * 1000).toLocaleString()}</td>
+                <td>{new Date(h.started_at * 1000).toLocaleString(language)}</td>
                 <td>{h.duration_ms ? `${Math.round(h.duration_ms / 1000)}s` : "-"}</td>
                 <td className="status-error">{h.error_message ?? ""}</td>
               </tr>
@@ -593,6 +574,7 @@ export default function KbSyncView() {
 }
 
 function DaemonReadyBadge() {
+  const { t } = useTranslation();
   const [ready, setReady] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -609,11 +591,11 @@ function DaemonReadyBadge() {
     <p className="hint">
       oikb daemon (localhost:8080):{" "}
       {ready === null ? (
-        "checking..."
+        t("ui.checkingLower")
       ) : ready ? (
-        <span className="status-ok">reachable</span>
+        <span className="status-ok">{t("ui.reachable")}</span>
       ) : (
-        <span className="status-error">not reachable</span>
+        <span className="status-error">{t("ui.notReachable")}</span>
       )}
     </p>
   );

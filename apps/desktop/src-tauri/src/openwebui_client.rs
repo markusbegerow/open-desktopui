@@ -2340,6 +2340,8 @@ fn completion_body(
     options: &CompletionOptions,
 ) -> Value {
     let mut body = serde_json::json!({ "model": model, "messages": messages, "stream": true });
+    // Without this, OpenAI-compatible backends stream no token counts at all.
+    body["stream_options"] = serde_json::json!({ "include_usage": true });
     // A message with pictures carries its content as OpenAI-style parts.
     if let Some(wire) = body["messages"].as_array_mut() {
         for (wire_msg, m) in wire.iter_mut().zip(messages) {
@@ -2925,6 +2927,7 @@ mod chat_sync_tests {
         let plain = completion_body("gpt", &[user_message("hi")], &[], &CompletionOptions::default());
         assert_eq!(plain["model"], "gpt");
         assert_eq!(plain["stream"], true);
+        assert_eq!(plain["stream_options"]["include_usage"], true);
         for key in ["temperature", "top_p", "max_tokens", "seed", "stop", "features", "tool_ids", "files"] {
             assert!(plain.get(key).is_none(), "{key} must not be sent when unset");
         }

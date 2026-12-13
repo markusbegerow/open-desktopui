@@ -87,6 +87,8 @@ export interface AppPrefs {
   // The newer version found by the last check ("" when up to date), so the hint
   // is there right at the next start without asking the server again.
   availableUpdateVersion?: string;
+  // "Later" on the update banner.
+  updateSnooze?: { version: string; until: number };
   chatTextSize?: "small" | "medium" | "large";
   // "auto": detected from Open WebUI's user info, falling back to English.
   language?: "auto" | "en" | "es" | "de";
@@ -115,52 +117,244 @@ export interface OikbSource {
   kbName?: string;
   enabled: boolean;
   interval: string; // duration ("15m"/"30m"/"1h"/"6h"/"12h"/"1d") for oikb's daemon scheduler
+  serverKey?: string; // which server's knowledge base this belongs to
 }
 
 const OPENWEBUI_KEY = "openwebui";
 const OIKB_DAEMON_KEY = "oikbDaemon";
 const APP_PREFS_KEY = "appPrefs";
 const OIKB_SOURCES_KEY = "oikbSources";
+const OIKB_SEEDED_KEY = "oikbSourcesSeeded";
+const SERVERS_KEY = "servers";
+const ACTIVE_SERVER_KEY = "activeServerId";
+// Set by the tray's "Quit and disconnect" (lib.rs): start at the server choice.
+const DISCONNECTED_KEY = "disconnected";
 
-type StoredOpenWebUiConfig = Omit<OpenWebUiConfig, "apiKey"> & { apiKey?: string };
+// One stored Open WebUI connection. Its token is in the vault, never here.
+export interface ServerProfile {
+  id: string;
+  name: string;
+  baseUrl: string;
+  accountId?: string;
+  email?: string; // prefilled when signing in again
+  displayName?: string;
+  serverAvatar?: string;
+  defaultModelId?: string;
+}
 
-export async function getOpenWebUiConfig(): Promise<OpenWebUiConfig | null> {
-  const store = await getStore();
-  const raw = (await store.get<StoredOpenWebUiConfig>(OPENWEBUI_KEY)) ?? null;
-  if (!raw) return null;
-  let apiKey = await getSecret(OPENWEBUI_APIKEY_SECRET);
-  if (!apiKey && raw.apiKey) {
-    // One-time migration: a plaintext apiKey left over from before secure
-    // storage existed. Move it into the vault, then strip it from the
-    // plain file so it doesn't linger there going forward.
-    apiKey = raw.apiKey;
-    await setSecret(OPENWEBUI_APIKEY_SECRET, apiKey);
-    const { apiKey: _drop, ...rest } = raw;
-    await store.set(OPENWEBUI_KEY, rest);
+// The prefs that belong to a server's account rather than to this install.
+const SERVER_PREF_KEYS = ["displayName", "serverAvatar", "defaultModelId"] as const;
+
+const secretKeyFor = (id: string) => `${OPENWEBUI_APIKEY_SECRET}.${id}`;
+
+// What knowledge sources are filed under. The account id survives removing and
+// re-adding a server, the profile id would not.
+const scopeOf = (profile: ServerProfile) => profile.accountId ?? profile.id;
+
+function defaultName(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
   }
-  return { ...raw, apiKey: apiKey ?? "" };
 }
 
-export async function setOpenWebUiConfig(config: OpenWebUiConfig): Promise<void> {
-  const store = await getStore();
-  const { apiKey, ...rest } = config;
-  await store.set(OPENWEBUI_KEY, rest);
-  await setSecret(OPENWEBUI_APIKEY_SECRET, apiKey);
-}
+// The server this window works with, fixed at first use. Switching reloads the
+// window; until then a running sync must not start resolving to the new server
+// and file one server's chats under another's account.
+let windowServerId: string | null = null;
+let migration: Promise<void> | null = null;
 
-// Full reset: clears the connection (server + key) so LoginView starts back
-// at the server-URL step — lets the user switch to a different Open WebUI
-// instance, not just re-authenticate against the same one. Also clears
-// displayName, since it's sourced from the signed-in account (Addendum 7),
-// not an independent preference — it shouldn't linger from a previous
-// account/server after switching.
-export async function signOut(): Promise<void> {
-  const store = await getStore();
+// Turns the single connection of earlier versions into the profile "default".
+async function migrateSingleServer(store: Store): Promise<void> {
+  if (await store.get(SERVERS_KEY)) return;
+  const legacy = await store.get<OpenWebUiConfig>(OPENWEBUI_KEY);
+  if (!legacy) return;
+  const apiKey = (await getSecret(OPENWEBUI_APIKEY_SECRET)) ?? legacy.apiKey;
+  if (apiKey) await setSecret(secretKeyFor("default"), apiKey);
+  const profile: ServerProfile = {
+    id: "default",
+    name: defaultName(legacy.baseUrl),
+    baseUrl: legacy.baseUrl,
+    accountId: legacy.accountId,
+  };
+  await adoptUnassigned(store, profile);
+  await store.set(SERVERS_KEY, [profile]);
+  await store.set(ACTIVE_SERVER_KEY, profile.id);
   await store.delete(OPENWEBUI_KEY);
+  // On disk before the old key goes: a crash in between would cost the sign-in.
+  await store.save();
+  await deleteSecret(OPENWEBUI_APIKEY_SECRET);
+}
+
+// The first profile takes over what was saved while there was none.
+async function adoptUnassigned(store: Store, profile: ServerProfile): Promise<void> {
+  const prefs = (await store.get<AppPrefs>(APP_PREFS_KEY)) ?? {};
+  const rest = { ...prefs };
+  for (const key of SERVER_PREF_KEYS) {
+    if (rest[key] !== undefined) profile[key] = rest[key];
+    delete rest[key];
+  }
+  await store.set(APP_PREFS_KEY, rest);
+  const sources = await store.get<OikbSource[]>(OIKB_SOURCES_KEY);
+  if (sources?.length) {
+    await store.set(
+      OIKB_SOURCES_KEY,
+      sources.map((source) => ({ ...source, serverKey: source.serverKey ?? scopeOf(profile) })),
+    );
+  }
+}
+
+async function loadServers() {
+  const store = await getStore();
+  migration ??= migrateSingleServer(store).catch((err) => {
+    migration = null;
+    throw err;
+  });
+  await migration;
+  const servers = (await store.get<ServerProfile[]>(SERVERS_KEY)) ?? [];
+  const activeId = (await store.get<string>(ACTIVE_SERVER_KEY)) ?? servers[0]?.id;
+  windowServerId ??= activeId ?? null;
+  // A removed server resolves to nothing, never to a different one.
+  const current = servers.find((s) => s.id === windowServerId) ?? null;
+  return { store, servers, activeId, current };
+}
+
+async function saveServers(store: Store, servers: ServerProfile[], activeId: string | undefined) {
+  await store.set(SERVERS_KEY, servers);
+  if (activeId) await store.set(ACTIVE_SERVER_KEY, activeId);
+  else await store.delete(ACTIVE_SERVER_KEY);
+  // Flushed at once: a reload usually follows.
+  await store.save();
+}
+
+export async function listServers(): Promise<(ServerProfile & { active: boolean; signedIn: boolean })[]> {
+  const { servers, current } = await loadServers();
+  return Promise.all(
+    servers.map(async (s) => ({
+      ...s,
+      active: s.id === current?.id,
+      signedIn: !!(await getSecret(secretKeyFor(s.id))),
+    })),
+  );
+}
+
+// Everything needed to prepare a switch to a server that isn't active yet.
+export async function getServerConnection(
+  id: string,
+): Promise<{ baseUrl: string; apiKey: string; scope: string } | null> {
+  const profile = (await loadServers()).servers.find((s) => s.id === id);
+  if (!profile) return null;
+  const apiKey = (await getSecret(secretKeyFor(id))) ?? "";
+  return { baseUrl: profile.baseUrl, apiKey, scope: scopeOf(profile) };
+}
+
+// Saves a sign-in and makes it this window's and the app's active server. The
+// same account signing in again updates its profile. `chosenId` is the profile
+// picked on the sign-in screen.
+export async function addOrUpdateServer(
+  config: OpenWebUiConfig & { email?: string },
+  chosenId?: string,
+): Promise<string> {
+  const { store, servers, current } = await loadServers();
+  const { apiKey, baseUrl, email } = config;
+  const chosen = servers.find((s) => s.id === chosenId) ?? current;
+  // Without an account id from the server, only the same sign-in as before
+  // counts as the same account.
+  const sameAsChosen =
+    chosen?.baseUrl === baseUrl &&
+    (!chosen.accountId || (!config.accountId && !!email && chosen.email === email))
+      ? chosen
+      : undefined;
+  const known = (config.accountId ? servers.find((s) => s.accountId === config.accountId) : undefined) ?? sameAsChosen;
+  const accountId = config.accountId ?? known?.accountId;
+  const profile: ServerProfile = known ?? {
+    id: servers.length === 0 ? "default" : crypto.randomUUID(),
+    name: defaultName(baseUrl),
+    baseUrl,
+  };
+  profile.baseUrl = baseUrl;
+  profile.accountId = accountId;
+  if (email) profile.email = email;
+  if (servers.length === 0) await adoptUnassigned(store, profile);
+  await setSecret(secretKeyFor(profile.id), apiKey);
+  windowServerId = profile.id;
+  await saveServers(store, known ? servers : [...servers, profile], profile.id);
+  return profile.id;
+}
+
+// Takes effect for windows loaded from now on.
+export async function setActiveServer(id: string): Promise<void> {
+  const { store, servers } = await loadServers();
+  if (!servers.some((s) => s.id === id)) throw new Error("Unknown server");
+  await saveServers(store, servers, id);
+}
+
+export async function renameServer(id: string, name: string): Promise<void> {
+  const { store, servers, activeId } = await loadServers();
+  const profile = servers.find((s) => s.id === id);
+  if (!profile || !name.trim()) return;
+  profile.name = name.trim();
+  await saveServers(store, servers, activeId);
+}
+
+// Forgets a server and its key. Its local chats and knowledge sources stay and
+// come back when the same account is added again.
+export async function removeServer(id: string): Promise<void> {
+  const { store, servers, activeId } = await loadServers();
+  const rest = servers.filter((s) => s.id !== id);
+  await saveServers(store, rest, activeId === id ? rest[0]?.id : activeId);
+  await deleteSecret(secretKeyFor(id));
+  if (rest.length === 0) await forgetAccountPrefs(store);
+}
+
+// What came from an account goes with the last one (Addendum 7).
+async function forgetAccountPrefs(store: Store): Promise<void> {
   const prefs = (await store.get<AppPrefs>(APP_PREFS_KEY)) ?? {};
   const { displayName: _drop, avatar: _dropAvatar, serverAvatar: _dropServerAvatar, ...rest } = prefs;
   await store.set(APP_PREFS_KEY, rest);
-  await deleteSecret(OPENWEBUI_APIKEY_SECRET);
+}
+
+export async function getOpenWebUiConfig(): Promise<OpenWebUiConfig | null> {
+  const { current } = await loadServers();
+  if (!current) return null;
+  const apiKey = (await getSecret(secretKeyFor(current.id))) ?? "";
+  // A profile that never learned its account still needs a history of its own.
+  const accountId = current.accountId ?? (current.id === "default" ? undefined : `unscoped|${current.id}`);
+  return { baseUrl: current.baseUrl, apiKey, accountId };
+}
+
+// Edits this window's server, or creates the first one.
+export async function setOpenWebUiConfig(config: OpenWebUiConfig): Promise<void> {
+  const { store, servers, activeId, current } = await loadServers();
+  // Another URL means another server: a known account keeps its profile.
+  if (!current || (current.accountId && current.baseUrl !== config.baseUrl)) {
+    await addOrUpdateServer(config);
+    return;
+  }
+  current.baseUrl = config.baseUrl;
+  current.accountId = config.accountId;
+  await setSecret(secretKeyFor(current.id), config.apiKey);
+  await saveServers(store, servers, activeId);
+}
+
+// Signs out of this window's server: only the key goes. The profile stays, to
+// be picked again on the sign-in screen.
+export async function signOut(): Promise<void> {
+  const { store, current } = await loadServers();
+  if (current) await deleteSecret(secretKeyFor(current.id));
+  else await forgetAccountPrefs(store);
+}
+
+export async function getDisconnected(): Promise<boolean> {
+  const store = await getStore();
+  return (await store.get<boolean>(DISCONNECTED_KEY)) ?? false;
+}
+
+export async function setDisconnected(value: boolean): Promise<void> {
+  const store = await getStore();
+  await store.set(DISCONNECTED_KEY, value);
+  await store.save(); // a reload usually follows
 }
 
 export async function getOikbDaemonConfig(): Promise<OikbDaemonConfig | null> {
@@ -189,8 +383,15 @@ export async function setOikbDaemonConfig(config: OikbDaemonConfig): Promise<voi
 }
 
 export async function getAppPrefs(): Promise<AppPrefs | null> {
-  const store = await getStore();
-  return (await store.get<AppPrefs>(APP_PREFS_KEY)) ?? null;
+  const { store, current } = await loadServers();
+  const prefs = (await store.get<AppPrefs>(APP_PREFS_KEY)) ?? null;
+  if (!current) return prefs;
+  const merged: AppPrefs = { ...prefs };
+  for (const key of SERVER_PREF_KEYS) {
+    if (current[key] !== undefined) merged[key] = current[key];
+    else delete merged[key];
+  }
+  return merged;
 }
 
 // Merges rather than replaces — every existing call site only ever passes
@@ -198,17 +399,53 @@ export async function getAppPrefs(): Promise<AppPrefs | null> {
 // plain replace would silently wipe out unrelated prefs (like `theme`)
 // set elsewhere.
 export async function setAppPrefs(prefs: Partial<AppPrefs>): Promise<void> {
-  const store = await getStore();
+  const { store, servers, activeId, current } = await loadServers();
+  const global: Partial<AppPrefs> = { ...prefs };
+  if (current) {
+    let touched = false;
+    for (const key of SERVER_PREF_KEYS) {
+      if (!(key in global)) continue;
+      current[key] = global[key];
+      delete global[key];
+      touched = true;
+    }
+    if (touched) await saveServers(store, servers, activeId);
+  }
   const existing = (await store.get<AppPrefs>(APP_PREFS_KEY)) ?? {};
-  await store.set(APP_PREFS_KEY, { ...existing, ...prefs });
+  await store.set(APP_PREFS_KEY, { ...existing, ...global });
 }
 
-export async function getOikbSources(): Promise<OikbSource[]> {
+// All sources of every server, for the one-time import check.
+export async function hasAnyOikbSources(): Promise<boolean> {
   const store = await getStore();
-  return (await store.get<OikbSource[]>(OIKB_SOURCES_KEY)) ?? [];
+  return ((await store.get<OikbSource[]>(OIKB_SOURCES_KEY)) ?? []).length > 0;
+}
+
+// The sources of one server (`scope` from `getServerConnection`; default: this
+// window's).
+export async function getOikbSources(scope?: string): Promise<OikbSource[]> {
+  const { store, current } = await loadServers();
+  const all = (await store.get<OikbSource[]>(OIKB_SOURCES_KEY)) ?? [];
+  const key = scope ?? (current ? scopeOf(current) : undefined);
+  return all.filter((s) => s.serverKey === key);
 }
 
 export async function setOikbSources(sources: OikbSource[]): Promise<void> {
+  const { store, current } = await loadServers();
+  const key = current ? scopeOf(current) : undefined;
+  const all = (await store.get<OikbSource[]>(OIKB_SOURCES_KEY)) ?? [];
+  await store.set(OIKB_SOURCES_KEY, [
+    ...all.filter((s) => s.serverKey !== key),
+    ...sources.map((s) => ({ ...s, serverKey: key })),
+  ]);
+}
+
+export async function getOikbSourcesSeeded(): Promise<boolean> {
   const store = await getStore();
-  await store.set(OIKB_SOURCES_KEY, sources);
+  return (await store.get<boolean>(OIKB_SEEDED_KEY)) ?? false;
+}
+
+export async function setOikbSourcesSeeded(): Promise<void> {
+  const store = await getStore();
+  await store.set(OIKB_SEEDED_KEY, true);
 }

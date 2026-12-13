@@ -4,8 +4,8 @@ import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import ChatView from "./ChatView";
 import type { PendingAttachment } from "../lib/attachments";
-import { I18nProvider, Language, resolveLanguage, useTranslation } from "../lib/i18n";
-import { getAppPrefs, getOpenWebUiConfig } from "../lib/settingsStore";
+import { I18nProvider, Language, resolveLanguage, translate, useTranslation } from "../lib/i18n";
+import { getAppPrefs, getDisconnected, getOpenWebUiConfig } from "../lib/settingsStore";
 import { applyChatTextSize, applyTheme } from "../lib/theme";
 import "highlight.js/styles/github-dark-dimmed.css";
 import "../App.css";
@@ -26,7 +26,7 @@ export default function QuickChat() {
       applyChatTextSize(prefs?.chatTextSize ?? "medium");
       setLanguage(resolveLanguage(prefs?.language, null));
       const config = await getOpenWebUiConfig();
-      setState(config?.baseUrl && config.apiKey ? "ready" : "signed-out");
+      setState(config?.baseUrl && config.apiKey && !(await getDisconnected()) ? "ready" : "signed-out");
     })().catch(() => setState("signed-out"));
   }, []);
 
@@ -64,7 +64,7 @@ export default function QuickChat() {
             />
           </>
         ) : state === "signed-out" ? (
-          <p className="hint quick-note">Sign in to Open DesktopUI first, then use the shortcut again.</p>
+          <p className="hint quick-note">{translate(language, "ui.quickSignIn")}</p>
         ) : null}
       </div>
     </I18nProvider>

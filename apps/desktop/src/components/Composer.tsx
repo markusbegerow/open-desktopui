@@ -192,8 +192,8 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
             className="composer-send"
             onClick={onStop}
             type="button"
-            aria-label="Stop"
-            title="Stop generating"
+            aria-label={t("ui.stop")}
+            title={t("ui.stopGenerating")}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
               <rect x="6" y="6" width="12" height="12" rx="2" />
@@ -205,7 +205,7 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
           onClick={submit}
           disabled={disabled || (!value.trim() && attachments.length === 0)}
           type="button"
-          aria-label="Send"
+          aria-label={t("ui.send")}
         >
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M22 2 11 13" strokeLinecap="round" strokeLinejoin="round" />

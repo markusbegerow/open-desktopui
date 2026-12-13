@@ -33,6 +33,7 @@ import { getAppPrefs, setAppPrefs } from "../lib/settingsStore";
 import { ensureSharedChat } from "../lib/openWebUiSync";
 import { useTranslation } from "../lib/i18n";
 import { avatarInitial, resolveAvatar } from "../lib/avatar";
+import ServerSwitcher from "./ServerSwitcher";
 import { FolderNode, buildFolderTree } from "../lib/folders";
 import {
   SyncOutcome,
@@ -365,7 +366,7 @@ export default function Sidebar({
   }
 
   async function handleOpenInOpenWebUi(c: Conversation) {
-    setShareStatus("Opening in Open WebUI...");
+    setShareStatus(t("ui.openingWebui"));
     try {
       const { url } = await ensureSharedChat(c);
       refresh();
@@ -378,12 +379,12 @@ export default function Sidebar({
   }
 
   async function handleShareLink(c: Conversation) {
-    setShareStatus("Preparing link...");
+    setShareStatus(t("ui.preparingLink"));
     try {
       const { url } = await ensureSharedChat(c);
       refresh();
       await navigator.clipboard.writeText(url);
-      setShareStatus("Link copied");
+      setShareStatus(t("ui.linkCopied"));
     } catch (err) {
       setShareStatus(err instanceof Error ? err.message : String(err));
     } finally {
@@ -422,7 +423,7 @@ export default function Sidebar({
         content: lines.join("\n"),
       });
       if (!saved) return;
-      setShareStatus("Exported");
+      setShareStatus(t("ui.exported"));
     } catch (err) {
       setShareStatus(err instanceof Error ? err.message : String(err));
     } finally {
@@ -510,7 +511,7 @@ export default function Sidebar({
           title={c.title}
         >
           {c.unread ? <span className="conversation-unread-dot" /> : null}
-          {c.title || "New conversation"}
+          {c.title || t("ui.newConversation")}
           {query !== "" && !matchesTitle(c) && bodyHits.get(c.id) && (
             <span className="conversation-snippet">{bodyHits.get(c.id)}</span>
           )}
@@ -582,7 +583,7 @@ export default function Sidebar({
     <nav className={`sidebar${collapsed ? " collapsed" : ""}`}>
       <div className="sidebar-header">
         <span className="sidebar-brand">
-          <img className="sidebar-brand-logo" src="/logo.png" alt="" />
+          <img className="sidebar-brand-logo" src="/favicon.png" alt="" />
           <span className="sidebar-brand-name">Open DesktopUI</span>
         </span>
         <button
@@ -715,6 +716,7 @@ export default function Sidebar({
         </button>
       )}
 
+      {!collapsed && <ServerSwitcher />}
       <button
         className="sidebar-account"
         onClick={() => onSelectView("settings")}
@@ -764,8 +766,8 @@ export default function Sidebar({
 
       {pendingDelete && (
         <ConfirmDialog
-          title="Delete chat"
-          message={`Delete "${pendingDelete.title || "New conversation"}"? This can't be undone.`}
+          title={t("ui.deleteChat")}
+          message={t("ui.deleteChatConfirm").replace("{title}", pendingDelete.title || t("ui.newConversation"))}
           confirmLabel={t("common.delete")}
           danger
           onConfirm={confirmDelete}

@@ -1,3 +1,4 @@
+import { useTranslation } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
@@ -63,7 +64,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-async function notifyReplyIfEnabled(content: string) {
+async function notifyReplyIfEnabled(content: string, title: string) {
   try {
     const prefs = await getAppPrefs();
     if (!prefs?.notifyOnReply) return;
@@ -71,7 +72,7 @@ async function notifyReplyIfEnabled(content: string) {
     let granted = await isPermissionGranted();
     if (!granted) granted = (await requestPermission()) === "granted";
     if (!granted) return;
-    sendNotification({ title: "New reply", body: content.slice(0, 200) });
+    sendNotification({ title, body: content.slice(0, 200) });
   } catch {
     // Non-fatal.
   }
@@ -120,6 +121,7 @@ export default function ChatView({
   onAttachmentError,
   onClearAttachments,
 }: ChatViewProps) {
+  const { t } = useTranslation();
   const [baseUrl, setBaseUrl] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState<string | undefined>(undefined);
   const [models, setModels] = useState<OpenWebUiModel[]>([]);
@@ -235,7 +237,7 @@ export default function ChatView({
         }),
       );
     }).catch((err) => {
-      if (!cancelled) setError(`Could not load this conversation: ${errorText(err)}`);
+      if (!cancelled) setError(`${t("ui.loadConvFailed")} ${errorText(err)}`);
     });
     getConversation(conversationId).then((conv) => {
       if (cancelled || !conv) return;
@@ -408,7 +410,7 @@ export default function ChatView({
               m.id === assistantId ? { ...m, id: stored.id, createdAt: stored.created_at } : m,
             ),
           );
-          void notifyReplyIfEnabled(done.content || done.reasoning);
+          void notifyReplyIfEnabled(done.content || done.reasoning, t("ui.newReply"));
           if (titlePendingRef.current === convId) {
             titlePendingRef.current = null;
             void generateChatTitle(convId).then((renamed) => {
@@ -418,7 +420,7 @@ export default function ChatView({
         }
         onConversationActivity?.();
       } catch (err) {
-        setError(`The reply could not be saved: ${errorText(err)}`);
+        setError(`${t("ui.saveReplyFailed")} ${errorText(err)}`);
       }
     }
   }
@@ -448,14 +450,14 @@ export default function ChatView({
 
   async function sendMessage(text: string, sendAttachments: PendingAttachment[]): Promise<boolean> {
     if (!baseUrl || !model) {
-      setError("Configure your Open WebUI server in Settings first.");
+      setError(t("ui.configureFirst"));
       return false;
     }
     if (!text.trim() && sendAttachments.length === 0) return false;
     setError(null);
 
     if (sendAttachments.some((a) => a.kind === "image") && selectedModel?.capabilities.vision === false) {
-      setError("The selected model can't read images. Pick a vision-capable model or remove the image.");
+      setError(t("ui.noVision"));
       return false;
     }
 
@@ -472,7 +474,7 @@ export default function ChatView({
         }
       } catch (err) {
         // Attachments stay in the composer so the user can retry.
-        setError(`Could not upload attachment: ${errorText(err)}`);
+        setError(`${t("ui.uploadFailed")} ${errorText(err)}`);
         return false;
       }
       onClearAttachments();
@@ -549,7 +551,7 @@ export default function ChatView({
     try {
       await openServerFile(baseUrl, apiKey ?? "", attachment.fileId, attachment.filename);
     } catch (err) {
-      setError(`Could not open ${attachment.filename}: ${errorText(err)}`);
+      setError(`${t("ui.openFailed")} ${attachment.filename}: ${errorText(err)}`);
     }
   }
 
@@ -597,7 +599,7 @@ export default function ChatView({
     return (
       <div className="view">
         <h2>Chat</h2>
-        <p className="hint">Configure your Open WebUI server connection in Settings first.</p>
+        <p className="hint">{t("ui.configureHint")}</p>
       </div>
     );
   }
@@ -611,7 +613,7 @@ export default function ChatView({
             type="button"
             onClick={() => loadServerData().catch((err) => setError(errorText(err)))}
           >
-            Retry loading models
+            {t("ui.retryModels")}
           </button>
         </p>
       )}
@@ -637,7 +639,7 @@ export default function ChatView({
                   <button
                     type="button"
                     className="attachment-chip-remove"
-                    aria-label="Remove knowledge"
+                    aria-label={t("ui.removeKnowledge")}
                     onClick={() => toggleKnowledgeBase(id)}
                   >
                     ×

@@ -1,3 +1,4 @@
+import { isSnoozed, UPDATE_SNOOZE_MS } from "./updateCheck";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let prefs: Record<string, unknown> = {};
@@ -95,3 +96,23 @@ describe("checkForUpdateQuietly", () => {
     expect(prefs.lastUpdateCheck).toBeUndefined();
   });
 });
+
+describe("isSnoozed", () => {
+  const now = 1_000_000_000;
+  const snooze = { version: "0.1.9", until: now + 1000 };
+
+  it("hides the version that was put off, until the time is up", () => {
+    expect(isSnoozed(now, snooze, "0.1.9")).toBe(true);
+    expect(isSnoozed(now + 1000, snooze, "0.1.9")).toBe(false);
+  });
+
+  it("shows a newer version at once", () => {
+    expect(isSnoozed(now, snooze, "0.2.0")).toBe(false);
+    expect(isSnoozed(now, undefined, "0.1.9")).toBe(false);
+  });
+
+  it("is not stretched by a clock that went backwards", () => {
+    expect(isSnoozed(now - 2 * UPDATE_SNOOZE_MS, snooze, "0.1.9")).toBe(false);
+  });
+});
+

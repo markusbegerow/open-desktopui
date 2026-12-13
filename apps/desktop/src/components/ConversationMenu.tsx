@@ -126,7 +126,7 @@ export default function ConversationMenu({
           e.stopPropagation();
           toggleMenu();
         }}
-        title="More options"
+        title={t("ui.moreOptions")}
       >
         ⋮
       </button>
@@ -138,29 +138,29 @@ export default function ConversationMenu({
           onClick={(e) => e.stopPropagation()}
         >
           <button ref={openInItemRef} className="picker-option" type="button" onClick={toggleOpenInSubmenu}>
-            Open in ▸
+            {t("ui.openIn")} ▸
           </button>
           <hr className="picker-divider" />
           <button className="picker-option" type="button" onClick={() => run(onTogglePin)}>
-            {conversation.pinned ? "Unpin" : "Pin"}
+            {conversation.pinned ? t("ui.unpin") : t("ui.pin")}
           </button>
           <button className="picker-option" type="button" onClick={() => run(onToggleUnread)}>
-            {conversation.unread ? "Mark as read" : "Mark as unread"}
+            {conversation.unread ? t("ui.markRead") : t("ui.markUnread")}
           </button>
           <button className="picker-option" type="button" onClick={() => run(onRename)}>
-            Rename
+            {t("ui.rename")}
           </button>
           <button className="picker-option" type="button" onClick={() => run(onEditTags)}>
             {t("tags.menu")}
           </button>
           <button className="picker-option" type="button" onClick={() => run(onCopyLink)}>
-            Share Link
+            {t("ui.shareLink")}
           </button>
           <button className="picker-option" type="button" onClick={() => run(onCopyAppLink)}>
             {t("sidebar.copyAppLink")}
           </button>
           <button className="picker-option" type="button" onClick={() => run(onExport)}>
-            Export...
+            {t("ui.export")}
           </button>
           <hr className="picker-divider" />
 
@@ -170,10 +170,10 @@ export default function ConversationMenu({
           <hr className="picker-divider" />
 
           <button className="picker-option" type="button" onClick={() => run(onToggleArchive)}>
-            {conversation.archived ? "Unarchive" : "Archive"}
+            {conversation.archived ? t("ui.unarchive") : t("ui.archive")}
           </button>
           <button className="picker-option conversation-menu-delete" type="button" onClick={() => run(onDelete)}>
-            Delete
+            {t("ui.delete")}
           </button>
         </div>
       )}
@@ -185,7 +185,7 @@ export default function ConversationMenu({
           onClick={(e) => e.stopPropagation()}
         >
           <button className="picker-option" type="button" onClick={() => run(onOpenInWindow)}>
-            New window
+            {t("ui.newWindow")}
           </button>
           <button className="picker-option" type="button" onClick={() => run(onOpenInOpenWebUi)}>
             Open WebUI

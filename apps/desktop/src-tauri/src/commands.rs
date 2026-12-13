@@ -21,6 +21,27 @@ pub fn stop_daemon_for_update(app: tauri::AppHandle) {
     daemon_sidecar::kill_daemon(&app);
 }
 
+/// Closes the chat and quick chat windows after the active server changed.
+/// `destroy`, because a plain close only hides a window while the app keeps
+/// running in the tray. If one of them asked, the main window is reloaded here.
+#[tauri::command]
+pub fn close_secondary_windows(window: tauri::WebviewWindow) -> Result<(), String> {
+    use tauri::Manager;
+    let app = window.app_handle();
+    if window.label() != "main" {
+        if let Some(main) = app.get_webview_window("main") {
+            main.eval("window.location.reload()")
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    for (label, other) in app.webview_windows() {
+        if label != "main" {
+            other.destroy().map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn get_daemon_status(api_key: Option<String>) -> Result<Value, String> {
     oikb_client::get_health(api_key).await

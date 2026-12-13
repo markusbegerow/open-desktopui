@@ -1,3 +1,4 @@
+import { useTranslation } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import {
   DailyActivity,
@@ -30,6 +31,7 @@ const MODEL_COLORS = [
 ];
 
 export default function UsageOverview() {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>("overview");
   const [range, setRange] = useState<Range>("all");
   const [activity, setActivity] = useState<DailyActivity[]>([]);
@@ -59,21 +61,21 @@ export default function UsageOverview() {
       <div className="usage-header">
         <div className="usage-tabs">
           <button className={tab === "overview" ? "active" : ""} onClick={() => setTab("overview")} type="button">
-            Overview
+            {t("ui.overview")}
           </button>
           <button className={tab === "models" ? "active" : ""} onClick={() => setTab("models")} type="button">
-            Models
+            {t("ui.models")}
           </button>
         </div>
         <div className="usage-range">
           <button className={range === "all" ? "active" : ""} onClick={() => setRange("all")} type="button">
-            All
+            {t("ui.all")}
           </button>
           <button className={range === "30d" ? "active" : ""} onClick={() => setRange("30d")} type="button">
-            30d
+            {t("ui.d30")}
           </button>
           <button className={range === "7d" ? "active" : ""} onClick={() => setRange("7d")} type="button">
-            7d
+            {t("ui.d7")}
           </button>
         </div>
       </div>
@@ -94,29 +96,30 @@ function OverviewTab({
   stats: HistoryStats | null;
   heatmap: DailyActivity[];
 }) {
+  const { t } = useTranslation();
   const grid = buildActivityGrid(heatmap, HEATMAP_WEEKS);
 
   return (
     <>
       {stats && (
         <div className="stat-grid">
-          <StatTile label="Sessions" value={stats.sessions} />
-          <StatTile label="Messages" value={stats.messages} />
-          <StatTile label="Total tokens" value={formatCompact(stats.totalTokens)} />
-          <StatTile label="Active days" value={stats.activeDays} />
-          <StatTile label="Peak hour" value={stats.peakHour !== null ? `${stats.peakHour}:00` : "—"} />
-          <StatTile label="Favorite model" value={stats.favoriteModel ?? "—"} />
+          <StatTile label={t("ui.sessions")} value={stats.sessions} />
+          <StatTile label={t("ui.messages")} value={stats.messages} />
+          <StatTile label={t("ui.totalTokens")} value={formatCompact(stats.totalTokens)} />
+          <StatTile label={t("ui.activeDays")} value={stats.activeDays} />
+          <StatTile label={t("ui.peakHour")} value={stats.peakHour !== null ? `${stats.peakHour}:00` : "—"} />
+          <StatTile label={t("ui.favoriteModel")} value={stats.favoriteModel ?? "—"} />
         </div>
       )}
 
-      <div className="activity-grid" aria-label="Message activity by day">
+      <div className="activity-grid" aria-label={t("ui.activityByDay")}>
         {grid.map((week, wi) => (
           <div className="activity-week" key={wi}>
             {week.map((day, di) => (
               <div
                 key={di}
                 className={`activity-cell activity-level-${day.level}`}
-                title={day.day ? `${day.day}: ${day.count} messages` : ""}
+                title={day.day ? `${day.day}: ${day.count} ${t("ui.messages")}` : ""}
               />
             ))}
           </div>
@@ -167,12 +170,12 @@ function buildActivityGrid(activity: DailyActivity[], weeks: number) {
 }
 
 function TokenChart({ activity }: { activity: DailyActivity[] }) {
+  const { t, language } = useTranslation();
   const totalTokens = activity.reduce((sum, a) => sum + a.tokens, 0);
   if (activity.length === 0 || totalTokens === 0) {
     return (
       <p className="hint">
-        No token usage recorded yet — this server may not report token counts, or none of your
-        messages have completed a response yet.
+        {t("ui.noTokens")}
       </p>
     );
   }
@@ -195,7 +198,7 @@ function TokenChart({ activity }: { activity: DailyActivity[] }) {
               key={a.day}
               className="usage-bar"
               style={{ height: `${(a.tokens / maxTokens) * 100}%` }}
-              title={`${a.day}: ${formatCompact(a.tokens)} tokens, ${a.count} messages`}
+              title={`${a.day}: ${formatCompact(a.tokens)} Tokens, ${a.count} ${t("ui.messages")}`}
             />
           ))}
         </div>
@@ -205,7 +208,7 @@ function TokenChart({ activity }: { activity: DailyActivity[] }) {
         <div className="usage-chart-labels">
           {activity.map((a, i) => (
             <span key={a.day} className="usage-chart-label">
-              {i % labelEvery === 0 ? formatAxisDate(a.day) : ""}
+              {i % labelEvery === 0 ? formatAxisDate(a.day, language) : ""}
             </span>
           ))}
         </div>
@@ -215,15 +218,10 @@ function TokenChart({ activity }: { activity: DailyActivity[] }) {
 }
 
 function ModelBreakdownList({ models }: { models: ModelUsage[] }) {
+  const { t } = useTranslation();
   const grandTotal = models.reduce((sum, m) => sum + m.promptTokens + m.completionTokens, 0);
-  if (models.length === 0 || grandTotal === 0) {
-    return (
-      <p className="hint">
-        No token usage recorded yet — this server may not report token counts, or none of your
-        messages have completed a response yet.
-      </p>
-    );
-  }
+  // The chart above already says why there is nothing to show.
+  if (models.length === 0 || grandTotal === 0) return null;
 
 
   return (
@@ -236,7 +234,7 @@ function ModelBreakdownList({ models }: { models: ModelUsage[] }) {
             <span className="usage-model-swatch" style={{ background: MODEL_COLORS[i % MODEL_COLORS.length] }} />
             <span className="usage-model-name">{m.model}</span>
             <span className="usage-model-detail">
-              {formatCompact(m.promptTokens)} in · {formatCompact(m.completionTokens)} out
+              {formatCompact(m.promptTokens)} {t("ui.tokensIn")} · {formatCompact(m.completionTokens)} {t("ui.tokensOut")}
             </span>
             <span className="usage-model-pct">{pct.toFixed(1)}%</span>
           </div>
@@ -246,7 +244,7 @@ function ModelBreakdownList({ models }: { models: ModelUsage[] }) {
   );
 }
 
-function formatAxisDate(day: string): string {
+function formatAxisDate(day: string, language: string): string {
   const d = new Date(`${day}T00:00:00`);
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return d.toLocaleDateString(language, { month: "short", day: "numeric" });
 }

@@ -15,6 +15,19 @@ export function shouldCheck(now: number, lastCheck: number | undefined, enabled:
   return now < lastCheck || now - lastCheck >= UPDATE_CHECK_INTERVAL_MS;
 }
 
+export const UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000;
+
+// "Later" hides the banner for a day, for that version only.
+export function isSnoozed(
+  now: number,
+  snooze: { version: string; until: number } | undefined,
+  version: string,
+): boolean {
+  if (!snooze || snooze.version !== version) return false;
+  // a clock that went backwards must not hide it for longer than a day
+  return now < snooze.until && snooze.until - now <= UPDATE_SNOOZE_MS;
+}
+
 export interface AvailableUpdate {
   version: string;
   // true the first time this version is seen here, so a notification is sent once
