@@ -335,7 +335,9 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         with:
           projectPath: apps/desktop
-          args: --config src-tauri/tauri.sidecar.conf.json
+          args: >-
+            --config src-tauri/tauri.sidecar.conf.json
+            --config src-tauri/tauri.test.conf.json
 
       - name: Upload build artifacts (manual test run)
         if: "!startsWith(github.ref, 'refs/tags/')"
