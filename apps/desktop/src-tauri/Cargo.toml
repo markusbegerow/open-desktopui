@@ -4,6 +4,7 @@ version = "0.1.8"
 description = "A native desktop chat client for Open WebUI, with oikb Knowledge Base sync built in"
 authors = ["Markus Begerow <mail@markus-begerow.de>"]
 edition = "2021"
+license-file = "../../../LICENSE"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
