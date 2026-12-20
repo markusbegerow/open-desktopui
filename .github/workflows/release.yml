@@ -202,15 +202,20 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v7
 
-      # oikb-main/ is not committed to this repo, so fetch upstream oikb for
-      # the build. Pin OIKB_REF to a tag/commit once you know which version
-      # you tested against, so releases are reproducible.
+      # Fetch a fixed upstream oikb revision for all release runners.
       - name: Fetch oikb source
         shell: bash
         env:
-          OIKB_REF: main
+          OIKB_REF: "3a781c7c8f3a8bee6ebd902fe50848516602e40c"
         run: |
-          [ -d oikb-main ] || git clone --depth 1 --branch "$OIKB_REF" https://github.com/open-webui/oikb.git oikb-main
+          set -euo pipefail
+
+          git init oikb-main
+          git -C oikb-main fetch --depth 1 \
+            https://github.com/open-webui/oikb.git "$OIKB_REF"
+          git -C oikb-main checkout --detach FETCH_HEAD
+
+          test "$(git -C oikb-main rev-parse HEAD)" = "$OIKB_REF"
 
       - name: Build oikb sidecar
         shell: bash
@@ -232,7 +237,27 @@ jobs:
           cp "dist/oikb$EXT" "../../apps/desktop/src-tauri/binaries/oikb-$TRIPLE$EXT"
           # Smoke test: the frozen binary must at least start.
           "dist/oikb$EXT" --help
+      - name: Prepare distribution license files
+        shell: bash
+        run: |
+          set -euo pipefail
 
+          LICENSE_DIR="apps/desktop/src-tauri/licenses"
+
+          mkdir -p "$LICENSE_DIR"
+
+          cp LICENSE "$LICENSE_DIR/MBSL-1.0.txt"
+
+          cp THIRD_PARTY_NOTICES \
+            "$LICENSE_DIR/THIRD_PARTY_NOTICES.txt"
+
+          cp oikb-main/LICENSE \
+            "$LICENSE_DIR/oikb-MIT.txt"
+
+          git -C oikb-main rev-parse HEAD \
+            > "$LICENSE_DIR/oikb-source-revision.txt"
+
+          echo "Distribution license files prepared."
       # Real release: only when triggered by pushing a version tag.
       #
       # Code-signing secrets (see docs/RELEASING.md's "Adding code signing
@@ -310,7 +335,9 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         with:
           projectPath: apps/desktop
-          args: --config src-tauri/tauri.sidecar.conf.json
+          args: >-
+            --config src-tauri/tauri.sidecar.conf.json
+            --config src-tauri/tauri.test.conf.json
 
       - name: Upload build artifacts (manual test run)
         if: "!startsWith(github.ref, 'refs/tags/')"

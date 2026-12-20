@@ -1,0 +1,54 @@
+# Third-Party Notices
+
+Open DesktopUI
+
+Copyright (c) 2026 Markus Begerow
+
+## 1. Project License
+
+Open DesktopUI is licensed under the Markus Begerow Software License v1.0 (MBSL).
+
+Third-party software incorporated into, bundled with, or distributed alongside Open DesktopUI remains subject to its respective license terms.
+
+The MBSL does not replace or restrict the rights granted under applicable third-party licenses.
+
+## 2. Third-Party Components
+
+### oikb – Open Incremental Knowledge Base
+
+- Copyright: Copyright (c) 2026 Open WebUI Inc.
+- License: MIT
+- Repository: https://github.com/open-webui/oikb
+- License: https://github.com/open-webui/oikb/blob/main/LICENSE
+
+oikb is distributed as a standalone sidecar executable.
+
+The original license text and copyright notice are included in the distribution's third-party license directory.
+
+### Additional Dependencies
+
+Open DesktopUI incorporates additional third-party software through its JavaScript, TypeScript, Rust and Python dependencies.
+
+These components remain subject to their respective licenses.
+
+Dependency information is maintained in the applicable package manifests, lockfiles and distribution-specific license notices.
+
+## 3. External Services
+
+Open DesktopUI provides connectivity to external services, including Open WebUI.
+
+Such services are governed by their respective licenses and terms of use.
+
+Open DesktopUI is an independent project and is not officially affiliated with or endorsed by Open WebUI Inc.
+
+## 4. Trademarks
+
+Third-party names, trademarks, logos and other identifiers belong to their respective owners.
+
+Their use does not imply affiliation, sponsorship or endorsement.
+
+## 5. Contact
+
+For licensing inquiries or third-party attribution concerns, please contact:
+
+https://www.markus-begerow.de/
