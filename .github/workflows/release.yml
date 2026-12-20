@@ -232,7 +232,27 @@ jobs:
           cp "dist/oikb$EXT" "../../apps/desktop/src-tauri/binaries/oikb-$TRIPLE$EXT"
           # Smoke test: the frozen binary must at least start.
           "dist/oikb$EXT" --help
+      - name: Prepare distribution license files
+        shell: bash
+        run: |
+          set -euo pipefail
 
+          LICENSE_DIR="apps/desktop/src-tauri/licenses"
+
+          mkdir -p "$LICENSE_DIR"
+
+          cp LICENSE "$LICENSE_DIR/MBSL-1.0.txt"
+
+          cp THIRD_PARTY_NOTICES \
+            "$LICENSE_DIR/THIRD_PARTY_NOTICES.txt"
+
+          cp oikb-main/LICENSE \
+            "$LICENSE_DIR/oikb-MIT.txt"
+
+          git -C oikb-main rev-parse HEAD \
+            > "$LICENSE_DIR/oikb-source-revision.txt"
+
+          echo "Distribution license files prepared."
       # Real release: only when triggered by pushing a version tag.
       #
       # Code-signing secrets (see docs/RELEASING.md's "Adding code signing
