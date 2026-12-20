@@ -5,9 +5,13 @@
   "license": "SEE LICENSE IN ../../LICENSE",
   "type": "module",
   "scripts": {
+    "prepare:licenses": "node scripts/prepare-licenses.mjs",
+    "predev": "npm run prepare:licenses",
     "dev": "vite",
+    "prebuild": "npm run prepare:licenses",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "pretauri": "npm run prepare:licenses",
     "tauri": "tauri",
     "test": "vitest run",
     "test:watch": "vitest"
