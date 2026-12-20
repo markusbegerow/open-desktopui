@@ -6,7 +6,7 @@ Set-Location $PSScriptRoot
 
 uv venv .build-venv
 . .build-venv\Scripts\Activate.ps1
-uv pip install "../../oikb-main[s3,gcs,azure,dropbox,r2,gdrive,gmail,gsites,web,oracle,sharepoint-cert]" pyinstaller
+uv pip install "../../oikb-main[all]" pyinstaller
 
 pyinstaller --clean --noconfirm oikb.spec
 
