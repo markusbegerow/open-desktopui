@@ -36,3 +36,6 @@ Thumbs.db
 /test-kb-source/
 oikb-main/.oikb.yaml
 oikb-main/.venv/
+
+# Generated distribution license resources
+/apps/desktop/src-tauri/licenses/
