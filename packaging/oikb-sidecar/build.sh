@@ -10,7 +10,7 @@ VENV_DIR=".build-venv"
 uv venv "$VENV_DIR"
 # shellcheck disable=SC1091
 source "$VENV_DIR/bin/activate"
-uv pip install "../../oikb-main[all]" pyinstaller
+uv pip install "../../oikb-main[s3,gcs,azure,dropbox,r2,gdrive,gmail,gsites,web,oracle,sharepoint-cert]" pyinstaller
 
 pyinstaller --clean --noconfirm oikb.spec
 
