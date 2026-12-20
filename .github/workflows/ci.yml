@@ -22,10 +22,28 @@ jobs:
         uses: docker://rhysd/actionlint:1.7.12
         with:
           args: -color
+
   ci:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
+      # Prepare license resources required by the Tauri configuration.
+      - name: Prepare CI license files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          LICENSE_DIR="apps/desktop/src-tauri/licenses"
+
+          mkdir -p "$LICENSE_DIR"
+
+          cp LICENSE "$LICENSE_DIR/MBSL-1.0.txt"
+
+          cp THIRD_PARTY_NOTICES \
+            "$LICENSE_DIR/THIRD_PARTY_NOTICES.txt"
+
+          echo "CI license files prepared."
 
       # Same Tauri v2 Ubuntu build dependencies as release.yml — needed even
       # just to `cargo check`/`cargo test` the app, since it links against
@@ -104,6 +122,23 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
+
+      # Prepare license resources required by the Tauri configuration.
+      - name: Prepare CI license files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          LICENSE_DIR="apps/desktop/src-tauri/licenses"
+
+          mkdir -p "$LICENSE_DIR"
+
+          cp LICENSE "$LICENSE_DIR/MBSL-1.0.txt"
+
+          cp THIRD_PARTY_NOTICES \
+            "$LICENSE_DIR/THIRD_PARTY_NOTICES.txt"
+
+          echo "CI license files prepared."
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
