@@ -7,7 +7,7 @@
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Open WebUI Compatible](https://img.shields.io/badge/Open%20WebUI-Compatible-000000?style=for-the-badge)
-![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge)
+[![License: MBSL 1.0](https://img.shields.io/badge/License-MBSL%201.0-blue.svg)](LICENSE)
 
 **Claude Desktop, but for your own self-hosted Open WebUI server**
 
@@ -159,7 +159,26 @@ Contributions are welcome!
 
 ## License
 
-This project is licensed under the **GPL-3.0** - see [`LICENSE`](LICENSE) for the full text. The vendored `oikb-main/` subtree keeps its own **MIT** license (see [`oikb-main/LICENSE`](oikb-main/LICENSE)) - it's an unmodified external dependency, not covered by this project's license.
+[![License: MBSL 1.0](https://img.shields.io/badge/License-MBSL%201.0-blue.svg)](LICENSE)
+
+Open DesktopUI is licensed under the Markus Begerow
+Software License v1.0 (MBSL).
+
+- Free for personal and commercial use.
+- Modification and redistribution permitted.
+- No mandatory source code disclosure.
+- Unlimited users with original project branding.
+- Branding modifications permitted for up to 50 users
+  within any rolling 30-day period.
+
+For enterprise licensing and white-label solutions:
+
+https://www.markus-begerow.de/
+
+See the [LICENSE](LICENSE) file for full terms.
+
+Third-party components remain subject to their
+respective licenses.
 
 ## Acknowledgments
 
