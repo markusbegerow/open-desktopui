@@ -42,7 +42,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": false,
+    "createUpdaterArtifacts": true,
     "licenseFile": "licenses/MBSL-1.0.txt",
     "resources": [
       "licenses/**/*"
