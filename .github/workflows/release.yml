@@ -202,15 +202,20 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v7
 
-      # oikb-main/ is not committed to this repo, so fetch upstream oikb for
-      # the build. Pin OIKB_REF to a tag/commit once you know which version
-      # you tested against, so releases are reproducible.
+      # Fetch a fixed upstream oikb revision for all release runners.
       - name: Fetch oikb source
         shell: bash
         env:
-          OIKB_REF: main
+          OIKB_REF: "3a781c7c8f3a8bee6ebd902fe50848516602e40c"
         run: |
-          [ -d oikb-main ] || git clone --depth 1 --branch "$OIKB_REF" https://github.com/open-webui/oikb.git oikb-main
+          set -euo pipefail
+
+          git init oikb-main
+          git -C oikb-main fetch --depth 1 \
+            https://github.com/open-webui/oikb.git "$OIKB_REF"
+          git -C oikb-main checkout --detach FETCH_HEAD
+
+          test "$(git -C oikb-main rev-parse HEAD)" = "$OIKB_REF"
 
       - name: Build oikb sidecar
         shell: bash
